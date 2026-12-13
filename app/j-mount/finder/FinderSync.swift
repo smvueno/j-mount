@@ -66,6 +66,10 @@ class FinderSync: FIFinderSync {
     /// What an upload from this menu would send: one whole folder (items empty), or picked items inside `folder`.
     struct UploadPick { let folder: URL; let items: [String] }
     var uploadPick: UploadPick?
+    // Finder rebuilds our menu items on its side and keeps only title, image and tag: representedObject is lost
+    // (2026-12-13: every drive action did nothing). So an item carries a tag, and these lists say what the tag means.
+    var menuActions: [String] = []
+    var menuTemplates: [String] = []
     func uploadSource(_ kind: FIMenuKind) -> UploadPick? {
         let c = FIFinderSyncController.default()
         guard kind == .contextualMenuForItems else { return c.targetedURL().map { UploadPick(folder: $0, items: []) } }
@@ -89,16 +93,17 @@ class FinderSync: FIFinderSync {
         // local folder: upload templates
         guard let pick = uploadSource(menuKind), !inMount(pick.folder.path) else { return menu }
         uploadPick = pick
+        menuTemplates = []
         let p = pick.items.isEmpty ? pick.folder.path : pick.folder.path + "/" + pick.items[0]
         guard p.hasPrefix(Self.home + "/") || p.hasPrefix("/Volumes/") else { return menu }
         let sub = NSMenu(title: "J-MOUNT")
         let head = NSMenuItem(title: pick.items.isEmpty ? "Upload This Folder" : pick.items.count == 1 ? "Upload This Item" : "Upload \(pick.items.count) Selected Items", action: nil, keyEquivalent: ""); head.isEnabled = false; sub.addItem(head)
         for t in templates() {
             let it = NSMenuItem(title: "Upload to “" + t.name + "”" + (t.move ? " (moves files off this Mac)" : ""), action: #selector(upload(_:)), keyEquivalent: "")
-            it.representedObject = t.id; sub.addItem(it)
+            menuTemplates.append(t.id); it.tag = menuTemplates.count; sub.addItem(it)
         }
         sub.addItem(.separator())
-        let choose = NSMenuItem(title: "Choose Template and Preview…", action: #selector(upload(_:)), keyEquivalent: ""); choose.representedObject = ""; sub.addItem(choose)
+        let choose = NSMenuItem(title: "Choose Template and Preview…", action: #selector(upload(_:)), keyEquivalent: ""); choose.tag = 0; sub.addItem(choose)
         menu.addItem(topItem(sub))
         return menu
     }
@@ -116,7 +121,7 @@ class FinderSync: FIFinderSync {
         guard let pick = uploadPick else { return }
         var q = ["path": pick.folder.path]
         if !pick.items.isEmpty { q["items"] = pick.items.joined(separator: "/") }
-        if let id = sender.representedObject as? String, !id.isEmpty { q["template"] = id }
+        if sender.tag >= 1 && sender.tag <= menuTemplates.count { q["template"] = menuTemplates[sender.tag - 1] }
         if let u = appURL("upload", q) { NSWorkspace.shared.open(u) }
     }
 
@@ -129,7 +134,7 @@ class FinderSync: FIFinderSync {
         return URL(string: "jmount://" + action + "?" + q)
     }
 
-    /// Items follow what the drive can do; the action travels in representedObject. Separators only between items that show.
+    /// Items follow what the drive can do; the action travels as a tag into menuActions. Separators only between items that show.
     func driveMenu(_ d: Drive) -> NSMenu {
         let g = d.provider == "drive"
         let groups: [[(String, String)]] = [
@@ -139,10 +144,11 @@ class FinderSync: FIFinderSync {
             [("Create Shortcut on Desktop", "shortcut"), ("Copy Folder Path in Drive", "copypath")],
             [(g ? "Reload from Google Drive" : "Reload", "refresh")]].filter { !$0.isEmpty }
         let sub = NSMenu(title: "J-MOUNT")
+        menuActions = []
         for (i, grp) in groups.enumerated() {
             if i > 0 { sub.addItem(.separator()) }
             for (title, action) in grp {
-                let it = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: ""); it.representedObject = action; sub.addItem(it)
+                let it = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: ""); it.tag = menuActions.count; menuActions.append(action); sub.addItem(it)
             }
         }
         let menu = NSMenu(title: "")
@@ -152,8 +158,9 @@ class FinderSync: FIFinderSync {
 
     @objc func run(_ sender: NSMenuItem) {
         let c = FIFinderSyncController.default()
-        guard let action = sender.representedObject as? String,
+        guard sender.tag >= 0 && sender.tag < menuActions.count,
               let url = menuTarget ?? c.selectedItemURLs()?.first ?? c.targetedURL() else { NSLog("J-MOUNT Finder: no target"); return }
+        let action = menuActions[sender.tag]
         NSLog("J-MOUNT Finder: action %@", action)
         if let u = appURL(action, ["path": url.path]) {
             NSLog("J-MOUNT Finder: %@", u.absoluteString)
