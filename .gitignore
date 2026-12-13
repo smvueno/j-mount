@@ -1,0 +1,27 @@
+# build output
+target/
+**/target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+# macOS
+.DS_Store
+# runtime data lives in ~/Library/Application Support/j-mount, never here
+config/
+cache/
+run/
+bin/
+backups/
+results/
+logs/
+mnt/
+testdata/
+test files/
+*.log
+# secrets
+*.secret
+rclone.conf
+.env*
+*.pem
+*.key

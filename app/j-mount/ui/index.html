@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>J-MOUNT</title>
+<link rel="stylesheet" href="app.css"><style>
+/* the menu-bar panel only: everything shared comes from app.css. Design: docs/ui-design.md, "Panel" */
+:root{--bg:rgba(250,250,252,.97);--line:rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:rgba(32,32,34,.97);--line:rgba(255,255,255,.09)}}
+html,body{background:transparent;overflow:hidden}
+body{padding:0}
+.shell{display:flex;flex-direction:column;background:var(--bg);border-radius:16px;border:1px solid var(--line);overflow:hidden;padding:12px 0}
+header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
+.logo{font-weight:600;letter-spacing:.04em;display:inline-flex;align-items:center;gap:5px;margin-right:auto}
+.logo img{width:20px;height:20px;display:block}
+#searchwrap{padding:2px 16px 6px}
+#q{width:100%;border-radius:999px;padding:5px 12px;border-color:transparent;background:var(--line)}
+/* a question floats over the panel; only the panel itself is dimmed, not the see-through part of the window */
+#jm-ov{background:none}body:has(#jm-ov) .shell{filter:brightness(.65)}
+/* drives: the only part that scrolls */
+#drives{overflow-y:auto;padding:0 16px;max-height:288px}   /* eight rows; with the activity part the panel stays under 600 */
+.d{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 0}
+.d .t{flex:1;min-width:0}
+.d .n,.fl .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d small{display:block;font-size:11px;color:var(--mut)}.d small.bad{color:var(--err)}
+.d.off .n,.fold{color:var(--mut)}
+.d .mo{opacity:0}.d:hover .mo,.d .mo:focus-visible{opacity:1}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.connected{background:var(--ok)}.connecting{background:var(--warn);animation:p 1s infinite alternate}.offline,.vpn-wait{background:var(--warn)}.error{background:var(--err)}.disconnected{background:var(--off)}
+@keyframes p{to{opacity:.35}}
+.fold{display:flex;align-items:center;gap:10px;min-height:32px}
+.fold b{width:8px;display:inline-flex;justify-content:center;font-weight:400;transition:transform .15s}.fold.open b{transform:rotate(90deg)}
+.empty{padding:10px 0;color:var(--mut)}
+/* activity: always at the bottom */
+#act{margin:6px 16px 0;padding-top:10px;border-top:1px solid var(--line)}
+#act .prog{margin-bottom:8px}
+/* grows with the files up to six rows, then scrolls; shrinks again as they leave. Newest file on top. */
+#alist{max-height:144px;overflow-y:auto}
+#alist .fl{transition:opacity .6s}#alist .fl.out{opacity:0}
+.fl{display:flex;align-items:center;gap:10px;min-height:24px}
+.fl .n{flex:1;min-width:0}
+.fl .v{font-size:12px;color:var(--mut);white-space:nowrap}
+.fl .i{width:8px;display:inline-flex;justify-content:center;font-weight:600;color:var(--acc)}.fl.fin .i{color:var(--ok)}
+.fl.fin .n,.fl .q{color:var(--mut)}.fl .bad{color:var(--err)}
+.fl.head{margin-bottom:2px}.fl .lnk{white-space:nowrap}
+</style></head><body><div class="shell" id="shell">
+<header><span class="logo"><picture><source srcset="menuicon-light.png" media="(prefers-color-scheme: dark)"><img src="menuicon-dark.png" alt="J" width="20" height="20"></picture>MOUNT</span>
+ <button class="ib" id="add" title="Add drive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button>
+ <button class="ib" id="more" aria-haspopup="menu" title="Settings, Activity, Quit"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg></button></header>
+<div id="searchwrap" hidden><input type="text" id="q" placeholder="Search drives" autocomplete="off" spellcheck="false"></div>
+<div id="drives"></div>
+<div id="act"><div class="prog" id="abar"><i></i></div><div class="fl head" id="ahead"></div><div id="alist"></div></div>
+</div>
+<script>window.JM_PANEL=true</script><script src="app.js"></script><script>
+const WIDTH=320, MAX_H=600, FOLD_OVER=8, SEARCH_OVER=25;   // fold drives that are off above 8 drives; search above 25
+const DOTS=$("more").innerHTML;
+const sub={connecting:"Connecting…",offline:"Offline, uploads waiting",error:"Not responding, restarting",vpn:"Waiting for VPN"};
+const rank=m=>m.status==="error"?0:m.status==="disconnected"?3:m.status==="connected"?2:1;   // problems, waiting, connected, off
+let state=null, busy={}, openOff=false, query="", lastD="", lastA="", panelH=0;
+const isOn=m=>busy[m.id]??(m.status!=="disconnected");
+
+function driveRow(m){const c=cacheText(m,!sub[m.status]), s=[sub[m.status],c].filter(Boolean).join(" · ");
+  return `<div class="d ${isOn(m)?"":"off"}" data-id="${esc(m.id)}"><span class="dot ${m.status==="vpn"?"vpn-wait":esc(m.status)}"></span>
+    <div class="t" title="Open in Finder"><div class="n">${esc(m.name)}</div>${s?`<small class="${m.status==="error"?"bad":""}" title="${esc(m.lastError)}">${s}</small>`:""}</div>
+    <button class="ib mo" title="More" aria-haspopup="menu">${DOTS}</button><input type="checkbox" class="sw" title="${isOn(m)?"Disconnect":"Connect"}" ${isOn(m)?"checked":""}></div>`}
+function renderDrives(){
+  const all=state.mounts.map((m,i)=>[m,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]);
+  const search=all.length>SEARCH_OVER; $("searchwrap").hidden=!search; const q=search?query:"";
+  let h;
+  if(!all.length) h=`<div class="empty">No drives yet. Click + to add one.</div>`;
+  else if(q) h=all.filter(m=>m.name.toLowerCase().includes(q)).map(driveRow).join("")||`<div class="empty">No drive with that name</div>`;
+  else{const off=all.length>FOLD_OVER?all.filter(m=>!isOn(m)):[];
+    h=all.filter(m=>!off.includes(m)).map(driveRow).join("");
+    if(off.length>1) h+=`<div class="fold ${openOff?"open":""}"><b>›</b><span>${off.length} drives are off</span></div>`+(openOff?off.map(driveRow).join(""):"");
+    else h+=off.map(driveRow).join("")}
+  if(h!==lastD){lastD=h;$("drives").innerHTML=h}
+}
+// One row per moving file, kept by key so a row can stay after its file is done: it shows 100% and "Done" for a few
+// seconds, then fades out.
+const rows=new Map(), STAY=4000, FADE=600;
+const keyOf=t=>(t.mountId||"")+"/"+t.name;
+function renderAct(){
+  const cur=state.transfers||[], q=state.queued||[], n=cur.length+q.length, failed=(state.totals||{}).errored||0;
+  const tot=[...cur,...q].reduce((a,t)=>a+(+t.size||0),0), done=cur.reduce((a,t)=>a+(+t.size||0)*(t.pct||0)/100,0), speed=cur.reduce((a,t)=>a+(+t.speed||0),0);
+  const pct=tot?Math.round(done/tot*100):0, left=speed?fmtEta(Math.round((tot-done)/speed)):"";
+  const downs=cur.filter(t=>t.dir==="down").length, ups=n-downs, verb=downs&&!ups?"Downloading":ups&&!downs?"Uploading":"Moving";
+  $("abar").hidden=!n; $("abar").firstChild.style.width=pct+"%";
+  const head=(n?`<span class="n">${verb} ${n} file${n===1?"":"s"} · ${left?left+" left":pct+"%"}${failed?` · <span class="bad">${failed} failed</span>`:""}</span>`
+    :failed?`<span class="n bad">${failed} file${failed===1?"":"s"} failed, retrying</span>`:`<span class="n q">Up to date</span>`)+`<span class="lnk">All activity ›</span>`;
+  if(head!==lastA){lastA=head;$("ahead").innerHTML=head}
+  const live=new Set();
+  for(const t of cur){const k=keyOf(t); live.add(k); let r=rows.get(k);
+    if(!r){const e=el("div","fl"); e.innerHTML=`<span class="i"></span><span class="n"></span><span class="v"></span>`;
+      e.children[1].textContent=String(t.name).split("/").pop(); e.children[1].title=t.name; $("alist").prepend(e); r={e}; rows.set(k,r)}
+    if(r.t1){clearTimeout(r.t1);clearTimeout(r.t2);r.t1=r.t2=null;r.e.className="fl"}     // it is moving again (a retry)
+    r.e.children[0].textContent=t.dir==="down"?"↓":"↑"; r.e.children[2].textContent=(t.pct||0)+"%"}
+  const finished=new Set((state.recent||[]).map(t=>String(t.name)));
+  for(const [k,r] of rows){ if(live.has(k)||r.t1) continue;
+    const gone=()=>{r.e.remove();rows.delete(k);fitPanel()};
+    if(!finished.has(r.e.children[1].title)){gone();continue}                              // stopped, not finished
+    r.e.className="fl fin"; r.e.children[0].textContent="✓"; r.e.children[2].textContent="100%";
+    r.t1=setTimeout(()=>{r.e.classList.add("out"); r.t2=setTimeout(gone,FADE)},STAY)}
+}
+function render(s){ if(s) state=s; if(!state) return; renderDrives(); renderAct(); fitPanel(); }
+
+// The window is as tall as the panel (up to MAX_H). A menu or question that needs more gets `room`: only the see-through
+// window grows, the panel you see keeps its size.
+let room=0;
+async function setH(h){h=Math.min(MAX_H,Math.ceil(h)); if(h===panelH) return; panelH=h;
+  try{await W.getCurrentWindow().setSize(new D.LogicalSize(WIDTH,h)); await new Promise(r=>setTimeout(r,50))}catch(e){console.error(e)}}
+const fitPanel=()=>setH(Math.max(room,$("shell").getBoundingClientRect().height));
+let asking=false, watch=null;
+async function menu(ev,items,x,y,owner){ev.preventDefault(); if(owner&&closeMenuOf(owner)) return; const at={clientX:x??ev.clientX,clientY:y??ev.clientY,preventDefault(){}};
+  room=at.clientY+items.length*30+20; await fitPanel();
+  showMenu(at,items,owner);
+  // once the menu is gone (a choice, a click elsewhere, Escape), the panel shrinks back to its content
+  if(!watch){watch=new MutationObserver(()=>{if(!asking&&$("jm-menu").style.display==="none"&&room){room=0;fitPanel()}});
+    watch.observe($("jm-menu"),{attributes:true,attributeFilter:["style"]})}}
+async function ask(msg,o){asking=true; room=250; await fitPanel(); const r=await jmConfirm(msg,o); asking=false; room=0; fitPanel(); return r}
+
+function driveMenu(ev,row,x,y,owner){const id=row.dataset.id, m=state.mounts.find(d=>d.id===id); if(!m) return;
+  const on=m.status!=="disconnected";
+  const items=[["Open in Finder",()=>invoke("open_folder",{dir:m.dir})],[on?"Disconnect":"Connect",()=>invoke("toggle_mount",{id,on:!on})],
+    [isGoogle(m)?"Reload from Google Drive":"Reload",()=>invoke("refresh_mount",{id})],null,
+    ["Drive settings…",()=>openWin("mount","id="+id)],["Upload templates…",()=>openWin("templates","mount="+id)],["Copy path",()=>invoke("copy_text",{text:m.dir})]];
+  if(hasCache(m)) items.push(["Clear cache…",async()=>{if(await ask(clearCacheQuestion(m),{ok:"Clear cache"})) invoke("clear_cache",{id,notify:true}).catch(()=>{})}]);
+  if(id!=="A") items.push(null,["Remove drive…",()=>openWin("remove","id="+id),"danger"]);
+  menu(ev,items,x,y,owner)}
+$("drives").addEventListener("click",e=>{
+  const row=e.target.closest(".d");
+  if(e.target.closest(".fold")){openOff=!openOff;render();return}
+  if(!row) return;
+  const mo=e.target.closest(".mo"); if(mo){const r=mo.getBoundingClientRect();e.stopPropagation();driveMenu(e,row,r.left-150,r.bottom+2,"drive "+row.dataset.id);return}
+  if(e.target.closest(".t")){const m=state.mounts.find(d=>d.id===row.dataset.id); if(m) invoke("open_folder",{dir:m.dir})}});
+$("drives").addEventListener("change",async e=>{const i=e.target.closest(".sw"); if(!i) return; const id=i.closest(".d").dataset.id;
+  busy[id]=i.checked; setTimeout(()=>{delete busy[id];render()},8000);
+  try{await invoke("toggle_mount",{id,on:i.checked})}catch(err){delete busy[id];render()}});
+$("drives").addEventListener("contextmenu",e=>{const row=e.target.closest(".d"); if(row) driveMenu(e,row)});
+$("q").oninput=()=>{query=$("q").value.trim().toLowerCase();render()};
+$("act").onclick=()=>openWin("activity",(state&&((state.transfers||[]).length||(state.queued||[]).length))?"tab=now":"tab=history");
+$("add").onclick=()=>openWin("add");
+$("more").onclick=e=>{const r=$("more").getBoundingClientRect(); e.stopPropagation();
+  menu(e,[["Settings…",()=>openWin("settings")],["Activity",()=>openWin("activity","tab=now")],null,["Quit J-MOUNT",quit]],r.right-190,r.bottom+2,"more")};
+// from the menu-bar icon: the panel was hidden (an open menu must not be there next time), or its right-click menu chose Quit
+listen("panel",e=>{hideMenu(); if(e.payload==="quit") quit()});
+async function quit(){const n=state&&state.totals?state.totals.uploading+state.totals.queued:0, keep=!state||state.keepOnQuit!==false;
+  const msg=keep?(n?`${n} file(s) are still uploading. They continue in the background and your drives stay connected. Quit J-MOUNT?`:"Quit J-MOUNT? Your drives stay connected.")
+    :(n?`${n} file(s) are still uploading. Quitting disconnects your drives now. These files are kept safe on this Mac and finish uploading the next time you connect. Quit J-MOUNT?`:"Quit J-MOUNT? Your drives will be disconnected.");
+  if(await ask(msg+"\n\nYou can change this in Settings.",{ok:keep?"Quit":"Disconnect and quit"})) invoke("quit")}
+invoke("get_state").then(render); listen("status",e=>render(e.payload));
+</script></body></html>

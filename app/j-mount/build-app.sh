@@ -1,0 +1,38 @@
+#!/bin/bash
+# Build J-MOUNT.app (Tauri, release) + embed the Finder extension, sign ad-hoc, install to /Applications.
+set -e
+# Signing identity: set SIGN_ID to the name of a code-signing certificate in your Keychain. A stable identity makes macOS remember
+# permissions across rebuilds. Unset, or not found: ad-hoc signature "-" (changes every build).
+SIGN_ID="${SIGN_ID:--}"
+[ "$SIGN_ID" = "-" ] || security find-identity -v -p codesigning | grep -qF "\"$SIGN_ID\"" || SIGN_ID="-"
+cd "$(dirname "$0")"
+# keep this Mac's home folder name out of the binary (it is handed to other people)
+export RUSTFLAGS="--remap-path-prefix=$HOME=/home"
+npx --yes @tauri-apps/cli@2 build 2>&1 | grep -E "error|Finished|Bundling" || true
+APP=src-tauri/target/release/bundle/macos/J-MOUNT.app
+EXT="$APP/Contents/PlugIns/JMountFinder.appex"
+mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
+swiftc -O -module-name JMountFinder -application-extension -framework Cocoa -framework FinderSync \
+  -Xlinker -e -Xlinker _NSExtensionMain finder/FinderSync.swift -o "$EXT/Contents/MacOS/JMountFinder"
+cp finder/Info.plist "$EXT/Contents/Info.plist"
+cp finder/menuicon-dark.png finder/menuicon-light.png "$EXT/Contents/Resources/"
+# Everything the app needs at run time travels inside it (see res() in main.rs): no dependency on this repo folder.
+RES="$APP/Contents/Resources"
+mkdir -p "$RES/scripts"
+cp ../../scripts/env.sh ../../scripts/supervise.sh ../../scripts/filters.txt "$RES/scripts/"
+# licence texts travel with the binaries (rclone is inside the app)
+cp ../../LICENSE ../../THIRD-PARTY-NOTICES.md "$RES/"
+# rclone travels inside the app too; a new Mac gets it copied into its data folder at first start (ensure_rclone)
+# source: JM_RCLONE_SRC (path to the official rclone binary), else the data-folder copy
+mkdir -p "$RES/bin"; cp "${JM_RCLONE_SRC:-$HOME/Library/Application Support/j-mount/bin/rclone}" "$RES/bin/rclone"
+# the small program that reads capture dates and so on (also kept in the repo's bin/ for the debug build and the tests)
+mkdir -p ../../bin; swiftc -O -target arm64-apple-macos14.0 -suppress-warnings fileinfo/main.swift -o ../../bin/jm-fileinfo
+cp ../../bin/jm-fileinfo "$RES/bin/jm-fileinfo"; codesign --force -s "$SIGN_ID" "$RES/bin/jm-fileinfo"
+codesign --force -s "$SIGN_ID" --entitlements finder/ext.entitlements "$EXT"
+codesign --force -s "$SIGN_ID" "$APP"
+pkill -f "J-MOUNT.app/Contents/MacOS" || true; sleep 1
+rm -rf /Applications/J-MOUNT.app && cp -R "$APP" /Applications/
+pluginkit -a /Applications/J-MOUNT.app/Contents/PlugIns/JMountFinder.appex
+sleep 2; pluginkit -a /Applications/J-MOUNT.app/Contents/PlugIns/JMountFinder.appex; pluginkit -e use -i com.jmount.app.finder || true
+open /Applications/J-MOUNT.app
+echo "installed"

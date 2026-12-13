@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Upload</title><link rel="stylesheet" href="app.css"><style>
+#res{padding:10px 12px;font-size:12px}#res div{margin:3px 0}#res .h{font-weight:600;font-size:13px}#res .s{color:var(--mut);overflow-wrap:anywhere}
+#res .prog{margin:8px 0}
+</style></head><body>
+<h1>Upload</h1><div class="hint" id="what"></div>
+<div id="choose" class="pane"><h2>Upload to</h2><div class="card grow" id="list" style="--grow-max:300px"></div></div>
+<div id="resWrap" hidden><h2 id="resTitle"></h2><div class="card"><div id="res"></div></div></div>
+<div class="bar"><span class="lnk" id="manage">Edit templates</span><span style="flex:1"></span>
+ <button id="dry">Preview</button><button id="again" hidden>Upload again</button><button id="stop" hidden>Cancel upload</button><button class="p" id="go">Upload</button></div>
+<script>window.JM_WAIT=true</script><script src="app.js"></script><script>
+// Three stages: "choose" a template (Preview / Upload), "run" (progress, Cancel upload), "done" (result, Close).
+const qs=new URLSearchParams(location.search), path=qs.get("path")||"", wantT=qs.get("template")||"", items=(qs.get("items")||"").split("/").filter(Boolean);
+let targets=[], drives=[], sel=null, stage="choose";
+const short=p=>p.replace(/^\/Users\/[^/]+/,"~"), cut=p=>{const i=p.lastIndexOf("/");return [p.slice(i+1),short(p.slice(0,i))||"/"]};
+(function(){const [name,dir]=cut(path);
+  $("what").textContent=items.length?`${items.length===1?"“"+items[0]+"”":items.length+" items"} from ${short(path)}`+(items.length>1?": "+items.slice(0,4).join(", ")+(items.length>4?" and "+(items.length-4)+" more":""):"")
+    :`The folder “${name}” from ${dir}`})();
+const mountOf=t=>(drives.find(m=>m.id===t.mountId))||t;   // a target carries its drive id (or its own service)
+function cur(){return targets.find(t=>t.id===sel)}
+function setStage(s){stage=s; const ok=!!cur();
+  $("choose").hidden=s!=="choose"; $("manage").hidden=s!=="choose"; $("dry").hidden=s!=="choose"; $("stop").hidden=s!=="run"; $("go").hidden=s==="run";
+  if(s!=="done") $("again").hidden=true;
+  $("go").textContent=s==="done"?"Close":ok&&cur().transferMode==="move"?"Move to drive":"Upload";
+  $("go").disabled=s==="choose"&&!ok; $("dry").disabled=!ok; setTimeout(fit,20)}
+function render(){
+  const list=$("list"); list.replaceChildren();
+  if(!targets.length) list.appendChild(el("div","f","No templates yet. Click Edit templates to make one."));
+  targets.forEach(t=>{const r=el("div","pick"+(t.error?" off":"")+(t.id===sel?" sel":"")),x=el("div","t"),n=el("b",null,t.name);
+    x.appendChild(n); if(t.transferMode==="move") n.after(el("span","badge","Deletes from this Mac after upload"));
+    const d=el("small",t.error?"warn":null,t.error?t.error:"→ "+t.dest); x.appendChild(d);
+    if(!t.error) x.appendChild(el("small",null,"Files already there: "+t.conflictLabel.toLowerCase()+(t.shortcut&&t.shortcut!=="none"?" · makes a J-MOUNT shortcut":"")));
+    r.append(el("span","mark",t.id===sel?"✓":""),x); r.onclick=()=>{if(t.error)return;sel=t.id;$("resWrap").hidden=true;fail("");render()}; list.appendChild(r)});
+  setStage(stage);
+}
+function show(title,lines){$("resWrap").hidden=false;$("resTitle").textContent=title;$("res").replaceChildren(...lines);setTimeout(fit,20)}
+async function load(){drives=((await invoke("get_state")).mounts)||[];const d=await invoke("upload_targets",{path,items});targets=d.templates;
+  if(wantT&&!cur()){const w=targets.find(t=>t.id===wantT&&!t.error);if(w)sel=w.id}   // chosen in the Finder menu: pre-selected, still needs Upload
+  if(!cur()){const f=targets.find(t=>!t.error);sel=f?f.id:null} render();
+  if(d.running){setStage("run");show("Uploading",[el("div",null,"An upload is running.")])}}
+$("dry").onclick=async()=>{const t=cur();if(!t)return;$("dry").disabled=$("go").disabled=true;show("Preview",[el("div",null,"Checking files… nothing is uploaded.")]);
+  try{const r=await invoke("upload_dry_run",{path,id:t.id,items});
+    const L=[el("div","h",r.upload+" file"+(r.upload===1?"":"s")+" would "+(r.transferMode==="move"?"move":"upload")+" · "+fmtSize(r.uploadBytes)),el("div","s","To: "+r.dest)];
+    (r.dests||[]).slice(0,12).forEach(d=>L.push(el("div","s","→ "+d.dest+" · "+d.files+" file"+(d.files===1?"":"s")+(d.upload<d.files?", "+(d.files-d.upload)+" already there":""))));
+    if((r.dests||[]).length>12)L.push(el("div","s","→ and "+(r.dests.length-12)+" more folders"));
+    if(r.skipped)L.push(el("div",null,r.skipped+" already on the drive, left alone")); if(r.excluded)L.push(el("div",null,r.excluded+" skipped by the template"));
+    if(r.uploadSample.length){L.push(el("div",null,"For example:"));r.uploadSample.forEach(s=>L.push(el("div","s","+ "+s)))}
+    if(r.excludedSample.length){L.push(el("div",null,"Skipped, for example:"));r.excludedSample.forEach(s=>L.push(el("div","s","− "+s)))}
+    show("Preview · nothing was uploaded",L)}catch(x){show("Preview",[el("div","warn",String(x))])}
+  setStage("choose")};
+async function start(){const t=cur();if(!t)return; fail("");
+  if(t.transferMode==="move"&&!await jmConfirm(`Move uploads each file to ${svcThe(mountOf(t))}, then deletes it from this Mac once it is safely there.\n\nGoes to: ${t.dest}\n\nFolders on the drive are merged, never replaced. Continue?`,{ok:"Move",danger:true}))return;
+  // looking through the files can take a moment, so the window already shows the running stage (with Cancel upload)
+  setStage("run");show("Uploading",[el("div",null,"Looking through the files…")]);
+  try{await invoke("upload_start",{path,id:t.id,items})}catch(x){$("resWrap").hidden=true;setStage("choose");fail(x==="Cancelled"?"":x)}}
+$("go").onclick=()=>stage==="done"?closeWin():start();
+$("again").onclick=start;
+function progress(p){const bar=el("div","prog big"),i=el("i");i.style.width=(p.pct||0)+"%";bar.appendChild(i);
+  const L=[el("div","h",(p.pct||0)+"%"+(p.totalFiles?" · "+(p.files||0)+" of "+p.totalFiles+" files":"")),bar];
+  if(p.totalBytes)L.push(el("div",null,fmtSize(p.bytes)+" of "+fmtSize(p.totalBytes)+(p.speed?" · "+fmtSize(p.speed)+"/s":"")));
+  if(p.current)L.push(el("div","s",p.current)); if(p.errors)L.push(el("div","warn",p.errors+" error(s), retrying"));
+  L.push(el("div","s","To: "+(p.dest||""))); show("Uploading",L)}
+listen("upload-progress",e=>{if(stage==="run")progress(e.payload)});
+listen("upload-done",e=>{const d=e.payload, good=d.ok&&!d.cancelled;
+  const L=[el("div","h",d.cancelled?"Upload cancelled":d.ok?"✓ Upload complete":"The upload had a problem"),
+    el("div",null,d.files+" file"+(d.files===1?"":"s")+" "+(d.transferMode==="move"?"moved":"uploaded")+" · "+fmtSize(d.bytes)),el("div","s","To: "+d.dest)];
+  if(d.error)L.push(el("div","warn",d.error)); if(d.alias)L.push(el("div",null,d.alias));
+  if(!good)L.push(el("div","s","Files already uploaded stay on the drive. Upload again to continue where it stopped."));
+  show("Result",L); setStage("done"); $("again").hidden=good});
+$("stop").onclick=async()=>{if(await jmConfirm("Cancel the upload? Files already uploaded stay on the drive.",{ok:"Cancel upload",cancel:"Keep going"}))invoke("upload_cancel")};
+$("manage").onclick=()=>openWin("templates");
+window.addEventListener("focus",()=>{if(stage==="choose")load()});
+load().then(jmReady);
+</script></body></html>

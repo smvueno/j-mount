@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Google sign-in key</title><link rel="stylesheet" href="app.css">
+<style>.fld{padding:10px 12px;border-top:1px solid var(--line)}.fld:first-child{border-top:0}
+.fld label{display:block;font-weight:600;margin-bottom:4px}.fld input{width:100%;box-sizing:border-box}</style></head><body>
+<h1>Google sign-in key</h1>
+<div class="hint">J-MOUNT signs in to Google Drive with your own key, so you never share Google's limits with strangers. Copy both values from Google Cloud Console → APIs &amp; Services → Credentials → your OAuth client (type: Desktop app). They stay on this Mac.</div>
+<h2>Key</h2><div class="card">
+ <div class="fld"><label for="cid">Client ID</label><input type="text" id="cid" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
+ <div class="fld"><label for="sec">Client secret</label><input type="password" id="sec" autocomplete="off" spellcheck="false"></div>
+</div>
+<div class="bar"><span style="flex:1"></span><button id="cancel">Cancel</button><button class="p" id="save">Save key</button></div>
+<script src="app.js"></script><script>
+$("cancel").onclick=closeWin;
+$("save").onclick=async()=>{fail("");
+  try{await invoke("save_google_key",{clientId:$("cid").value,clientSecret:$("sec").value});closeWin()}catch(e){fail(e)}};
+</script></body></html>

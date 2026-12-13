@@ -1,0 +1,210 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Add drive</title><link rel="stylesheet" href="app.css">
+<style>
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 8px 10px;text-align:center;font-weight:500}
+.tile:hover{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--card))}
+.tile .ic{width:34px;height:34px;border-radius:9px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px}
+.tile small{display:block;color:var(--mut);font-size:11px;font-weight:400}
+.fm .f label{flex:0 0 120px}.fm .c{flex:1;min-width:0}
+.fm input[type=text],.fm input[type=password],.fm select{width:100%}.fm input.sm{width:70px}
+.pt{display:flex;gap:8px}.pt select{flex:1;min-width:0}
+.fm .c small{margin-top:3px}.quiet{color:var(--mut);font-size:11px;margin-top:3px}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg span{padding:3px 14px;border-radius:6px}.seg span.on{background:var(--acc);color:#fff}
+.file{display:flex;gap:8px;align-items:center}.file span{color:var(--mut);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp1{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);margin:0 auto 10px;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+.ok{color:var(--ok);font-weight:600;font-size:15px}
+.bar .sp{flex:1}
+</style></head><body>
+<h1 id="h">Add drive</h1><div class="hint" id="step">What do you want to connect?</div>
+
+<div id="pick"><div class="tiles" id="tiles"></div>
+ <div class="bar"><button id="cp">Cancel</button></div></div>
+
+<div id="form" hidden><div class="card fm" id="rows"></div>
+ <div class="bar"><button id="bf">Back</button><span class="sp"></span><button id="cf">Cancel</button><button class="p" id="nf">Connect</button></div></div>
+
+<div id="gkey" hidden><div class="card big"><b>Google sign-in key needed</b><p>Google drives need your own Google key (client ID and secret), once per Mac. Enter it, then come back here.</p><button class="p" id="key">Enter key</button></div>
+ <div class="bar"><button id="bk">Back</button><span class="sp"></span><button id="ck">Cancel</button></div></div>
+
+<div id="chk" hidden><div class="card big"><div class="sp1"></div><b>Checking the connection…</b><p>This takes a few seconds.</p></div>
+ <div class="bar"><button disabled>Back</button><span class="sp"></span><button id="cc">Cancel</button><button class="p" id="kc" disabled>Add drive</button></div></div>
+
+<div id="res" hidden><div class="card big"><div class="ok" id="rtxt"></div><p id="rsub"></p></div>
+ <div class="quiet" id="rnote" style="margin:10px 4px 0"></div>
+ <div class="bar"><button id="br">Back</button><span class="sp"></span><button id="cr">Cancel</button><button class="p" id="nr">Add drive</button></div></div>
+
+<div id="s2" hidden><div class="card big" id="signin"><b>Waiting for Google sign-in…</b><p>A browser window opened. Sign in with the account whose drive you want to add, and allow access. Then come back here.</p></div>
+ <div class="bar"><button id="c2">Cancel</button></div></div>
+<div id="s3" class="pane" hidden><h2>Drive</h2><div class="card list" id="drives"></div>
+ <h2>Folder <span style="text-transform:none;letter-spacing:0">(optional: leave at the top to add the whole drive)</span></h2>
+ <div class="crumb" id="crumb"></div><div class="card list grow" id="folders" style="--grow-max:196px"><div class="item">Loading…</div></div>
+ <div class="bar"><button id="c3">Cancel</button><button class="p" id="n3">Add drive</button></div></div>
+<script>window.JM_WAIT=location.search.includes("edit=")</script><script src="app.js"></script><script>
+let SAVED="Saved on this Mac only, scrambled.";
+// encrypted already, or (no drive yet) encrypted from this first sign-in on
+Promise.all([invoke("safe_status"),invoke("get_state")]).then(([a,s])=>{if(a.state==="on"||a.state==="busy"||(a.state==="off"&&!(s.mounts||[]).length))SAVED="Saved encrypted on this Mac."}).catch(()=>{});
+const NOLINK="This kind of drive has no share links, so Share and Copy link are not shown for it.";
+const T=(k,l,ph,h)=>({k,l,t:"t",ph:ph||"",h:h||""}), P=(k,l)=>({k,l,t:"p"});
+const NAME=T("name","Name","Office server","How it will appear in Finder");
+// a port: the common ones to pick from, and "Other…" to type one
+const PORT=o=>({k:"port",l:"Port",t:"port",o});
+const FOLDER=h=>T("folder","Folder on the server","",h);
+// kinds: n = title, s = under the tile, c = tile colour token, g = tile glyph, f = fields(V) -> list, p = params(V) -> what conn_test gets
+const KINDS={
+ gdrive:{n:"Google Drive",c:"--acc",g:"G",f:()=>[NAME]},
+ sftp:{n:"SFTP (SSH)",def:{port:"22"},s:"For servers you reach with SSH",c:"--ok",g:"⌁",
+  f:v=>[NAME,T("host","Server","files.example.com"),PORT([["22","22 · standard"],["2222","2222"]]),T("user","User name"),
+   {k:"auth",l:"Sign in with",t:"seg",o:["Password","Key file"]},
+   ...(v.auth?[{k:"key_file",l:"Key file",t:"file"},P("key_file_pass","Key password (optional)")]:[P("pass","Password")]),
+   FOLDER("Leave empty for your home folder.")],
+  p:v=>({host:v.host,port:v.port,user:v.user,...(v.auth?{key_file:v.key_file,key_file_pass:v.key_file_pass}:{pass:v.pass})})},
+ ftp:{n:"FTP",def:{port:"21"},s:"Older file servers",c:"--warn",g:"↕",
+  f:()=>[NAME,T("host","Server","ftp.example.com"),PORT([["21","21 · standard"],["2121","2121"]]),T("user","User name"),P("pass","Password"),
+   {k:"tls",l:"Secure connection (TLS)",t:"c"},FOLDER("Leave empty for the top folder.")],
+  p:v=>({host:v.host,port:v.port,user:v.user,pass:v.pass,tls:!!v.tls})},
+ webdav:{n:"WebDAV",def:{port:"443"},s:"Nextcloud, ownCloud, SharePoint",c:"--acc",g:"W",nofolder:1,
+  f:()=>[NAME,T("url","Address","cloud.example.com","With the folder path, if your provider gives one."),
+   PORT([["443","443 · standard"],["2078","2078 · hosting account (cPanel Web Disk)"],["8443","8443"]]),
+   {k:"vendor",l:"Kind of server",t:"s",o:[["nextcloud","Nextcloud"],["owncloud","ownCloud"],["sharepoint","SharePoint"],["other","Other"]]},
+   T("user","User name"),P("pass","Password")],
+  p:v=>({url:davUrl(v.url,v.port),vendor:v.vendor||"nextcloud",user:v.user,pass:v.pass})},
+ smb:{n:"Windows share (SMB)",s:"A shared folder on a PC or NAS",c:"--mut",g:"▦",
+  f:()=>[NAME,T("host","Server","nas.local"),T("share","Share name","Photos"),T("user","User name"),P("pass","Password"),
+   T("domain","Domain (optional)","WORKGROUP"),T("folder","Folder in the share","","Leave empty for the top of the share.")],
+  p:v=>({host:v.host,share:v.share,user:v.user,pass:v.pass,domain:v.domain})}
+};
+// address + chosen port → one address. No "https://" typed means https; a port typed in the address itself wins.
+function davUrl(a,port){a=(a||"").trim();if(!a)return "";
+  try{const u=new URL(/^https?:\/\//i.test(a)?a:"https://"+a);
+    if(!u.port&&/^\d+$/.test(port||"")&&port!==(u.protocol==="https:"?"443":"80"))u.port=port;
+    return u.href}catch(e){return a}}
+const ORDER=["gdrive","sftp","ftp","webdav","smb"];
+let kind="", V={}, remote="", drive="", path=[], at="pick";   // at = the screen showing; path = [{id,name}]
+const SECTIONS=["pick","form","gkey","chk","res","s2","s3"];
+function show(id,h,hint){at=id;SECTIONS.forEach(s=>$(s).hidden=s!==id);$("h").textContent=h;$("step").textContent=hint;fail("");setTimeout(fit,20)}
+async function dropRemote(){if(remote){const r=remote;remote="";try{await invoke("wizard_cancel",{remote:r})}catch(e){console.error(e)}}}
+const cancel=async()=>{await dropRemote();closeWin()};
+["cp","cf","ck","cc","cr","c2","c3"].forEach(i=>$(i).onclick=cancel);
+
+// ---- 1: what to connect ----
+$("tiles").innerHTML=ORDER.map(id=>{const k=KINDS[id];return `<div class="tile" data-k="${id}"><div class="ic" style="background:var(${k.c})">${k.g}</div>${esc(k.n)}${k.s?`<small>${esc(k.s)}</small>`:""}</div>`}).join("");
+$("tiles").querySelectorAll(".tile").forEach(t=>t.onclick=()=>choose(t.dataset.k));
+function toPick(){kind="";show("pick","Add drive","What do you want to connect?")}
+async function choose(id){kind=id;V={...(KINDS[id].def||{})};
+  if(id==="gdrive"){let ok=false;try{ok=await invoke("google_key_set")}catch(e){}
+    if(kind!==id||at!=="pick")return; if(!ok){toKey();return}}
+  toForm()}
+
+// ---- Google sign-in key: the key window is the setup guide's; continue when a key is stored ----
+let keyT=0;
+function toKey(){show("gkey","Google Drive","One thing first");clearInterval(keyT);
+  keyT=setInterval(async()=>{if(at!=="gkey"){clearInterval(keyT);return}
+    let ok=false;try{ok=await invoke("google_key_set")}catch(e){}
+    if(ok&&at==="gkey"){clearInterval(keyT);toForm()}},1500)}
+$("key").onclick=()=>openWin("key");
+$("bk").onclick=()=>{clearInterval(keyT);toPick()};
+$("ck").addEventListener("click",()=>clearInterval(keyT));
+
+// ---- 2: the form of one kind ----
+function toForm(){const k=KINDS[kind];
+  show("form",EDIT?"Change connection":k.n,EDIT?DRIVE:kind==="gdrive"?"Name the drive, then sign in with Google.":"Fill in the details of the drive.");
+  $("nf").textContent=EDIT?"Save":kind==="gdrive"?"Sign in with Google":"Connect";$("nf").disabled=false;$("bf").hidden=!!EDIT;draw()}
+function row(f){const v=V[f.k], l=`<label>${esc(f.l)}</label>`;
+  if(f.t==="c")return `<div class="f"><label style="flex:1">${esc(f.l)}</label><input type="checkbox" data-k="${f.k}"${v?" checked":""}></div>`;
+  let c="";
+  if(f.t==="t")c=`<input type="text" data-k="${f.k}" value="${esc(v||"")}" placeholder="${esc(f.ph)}">`;
+  else if(f.t==="n")c=`<input type="text" class="sm" inputmode="numeric" data-k="${f.k}" value="${esc(v??f.d)}">`;
+  else if(f.t==="port"){const other=V.portOther||!f.o.some(o=>o[0]===v);
+    c=`<div class="pt"><select data-port="1">${f.o.map(o=>`<option value="${o[0]}"${!other&&v===o[0]?" selected":""}>${esc(o[1])}</option>`).join("")}<option value=""${other?" selected":""}>Other…</option></select>${other?`<input type="text" class="sm" inputmode="numeric" data-k="port" value="${esc(v||"")}" placeholder="Port">`:""}</div>`}
+  else if(f.t==="p")c=`<input type="password" data-k="${f.k}" value="${esc(v||"")}" autocomplete="off"${EDIT&&HAS?' placeholder="Unchanged"':""}><div class="quiet">${SAVED}</div>`;
+  else if(f.t==="s")c=`<select data-k="${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}"${(v||f.o[0][0])===o[0]?" selected":""}>${esc(o[1])}</option>`).join("")}</select>`;
+  else if(f.t==="seg")c=`<span class="seg">${f.o.map((o,i)=>`<span data-auth="${i}" class="${(v||0)===i?"on":""}">${esc(o)}</span>`).join("")}</span>`;
+  else if(f.t==="file")c=`<div class="file"><button type="button" data-file="${f.k}">Choose file…</button><span title="${esc(v||"")}">${esc(v||"No file chosen")}</span></div>`;
+  return `<div class="f">${l}<div class="c">${c}${f.h?`<small>${esc(f.h)}</small>`:""}</div></div>`}
+function draw(){$("rows").innerHTML=KINDS[kind].f(V).filter(f=>!(EDIT&&f.k==="name")).map(row).join("");
+  $("rows").querySelectorAll("[data-auth]").forEach(e=>e.onclick=()=>{V.auth=+e.dataset.auth;draw()});
+  $("rows").querySelectorAll("[data-port]").forEach(e=>e.onchange=()=>{V.portOther=e.value==="";V.port=e.value;draw();
+    if(V.portOther)$("rows").querySelector('[data-k="port"]').focus()});
+  $("rows").querySelectorAll("[data-file]").forEach(e=>e.onclick=async()=>{const k=e.dataset.file;
+    try{const p=await invoke("choose_file",{start:""});if(p&&at==="form"){V[k]=p;draw()}}catch(x){fail(x)}});
+  const first=$("rows").querySelector("input");if(first&&!V.name&&!V.portOther)first.focus()}
+$("rows").addEventListener("input",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
+$("rows").addEventListener("change",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
+$("bf").onclick=toPick;
+$("nf").onclick=()=>{if(EDIT)return saveEdit();if(!(V.name||"").trim()){const n=$("rows").querySelector('[data-k="name"]');if(n)n.focus();fail("Give the drive a name first.");return}
+  kind==="gdrive"?googleSignIn():testServer()};
+
+// ---- server: test, then add ----
+function params(){const o={};
+  for(const [a,b] of Object.entries(KINDS[kind].p(V))){
+    if(typeof b==="boolean"){o[a]=b;continue}
+    const t=a.includes("pass")?String(b??""):String(b??"").trim();   // a password is sent as typed
+    if(t!=="")o[a]=t}
+  return o}
+async function testServer(){fail("");const k=KINDS[kind],folder=k.nofolder?"":(V.folder||"").trim(),mine=kind;
+  show("chk",k.n,"Checking the connection…");
+  try{const r=await invoke("conn_test",{kind,params:params(),folder});
+    if(at!=="chk"||kind!==mine){try{await invoke("wizard_cancel",{remote:r.remote})}catch(e){}return}   // cancelled while it ran
+    remote=r.remote;const n=+r.folders||0;
+    $("rtxt").textContent=n?`Connected. ${n===1?"1 folder":n+" folders"} found.`:"Connected. The folder is empty.";
+    $("rsub").textContent=`${V.name.trim()} will appear in Finder.`;$("rnote").textContent=NOLINK;
+    show("res",k.n,"The connection works.")}
+  catch(e){if(at!=="chk"||kind!==mine)return;toForm();fail(e)}}
+$("br").onclick=async()=>{await dropRemote();toForm()};
+$("nr").onclick=async()=>{$("nr").disabled=true;
+  try{const id=await createDrive(f=>invoke("conn_create",{name:V.name.trim(),remote,force:f}),"on the server");
+    if(id==null){$("nr").disabled=false;return}
+    remote="";await invoke("connect_and_open",{id});closeWin()}
+  catch(e){fail(e);$("nr").disabled=false}};
+// create a drive; a DUPLICATE answer becomes the question. Returns the id, or null when the user says no.
+async function createDrive(make,where){try{return await make(false)}
+  catch(e){if(!String(e).startsWith("DUPLICATE:"))throw e;const other=String(e).slice(10);
+    if(!await jmConfirm(`“${other}” already shows this same drive or folder.\n\nAdding it twice is risky: the two keep separate caches, so changes made through one can overwrite changes made through the other, and duplicates can appear ${where}.\n\nRecommended: Cancel and use “${other}”.\n\nAdd it anyway?`,{ok:"Add anyway",danger:true}))return null;
+    return await make(true)}}
+
+// ---- change the connection of a server drive: ?edit=<drive id>. The same form, filled in; passwords stay empty = unchanged ----
+const EDIT=new URLSearchParams(location.search).get("edit"); let HAS=false, DRIVE="";
+if(EDIT)invoke("conn_info",{id:EDIT}).then(i=>{kind=i.kind;DRIVE=i.name;HAS=i.hasPass;V={...i.params,folder:i.folder,auth:i.usesKey?1:0};
+    if(kind==="webdav")try{const u=new URL(V.url);V.port=u.port||(u.protocol==="https:"?"443":"80");u.port="";V.url=u.pathname==="/"?u.origin:u.href}catch(e){}
+    toForm();jmReady()})
+  .catch(e=>{show("form","Change connection","");$("nf").disabled=true;fail(e);jmReady()});
+async function saveEdit(confirmMove){const k=KINDS[kind];
+  show("chk","Change connection","Checking the connection…");$("cc").disabled=true;$("kc").textContent="Save";
+  try{await invoke("conn_update",{id:EDIT,params:params(),folder:k.nofolder?"":(V.folder||"").trim(),confirmMove:!!confirmMove});
+    saved("Connection changed");setTimeout(closeWin,700)}
+  catch(e){e=String(e);toForm();
+    if(e==="MOVE"){if(await jmConfirm(`This points “${DRIVE}” at a different place.\n\nIts cache on this Mac is cleared first, and the drive then shows the new place. Nothing is deleted on either server.\n\nContinue?`,{ok:"Change place",danger:true}))saveEdit(true)}
+    else fail(e.startsWith("DUPLICATE:")?`“${e.slice(10)}” already shows this same drive or folder.`:e)}}
+
+// ---- Google Drive: sign in, choose drive and folder, add ----
+async function googleSignIn(){show("s2","Google Drive","Sign in");
+  try{const r=await invoke("wizard_signin");if(at!=="s2")return;remote=r;show("s3","Google Drive","Choose drive and folder");loadDrives()}
+  catch(e){if(at!=="s2")return;$("signin").innerHTML=`<b>Sign-in failed</b><p>${esc(e)}</p><button onclick="location.reload()">Try again</button>`;fit()}}
+async function loadDrives(){const ds=await invoke("wizard_drives",{remote});
+  $("drives").innerHTML=ds.map(d=>`<div class="item ${d.id===drive?"sel":""}" data-id="${esc(d.id)}">${esc(d.name)}</div>`).join("");
+  $("drives").querySelectorAll(".item").forEach(el=>el.onclick=()=>{drive=el.dataset.id;path=[];loadDrives();loadFolders()});loadFolders()}
+async function loadFolders(){const cur=path.length?path[path.length-1].id:"";$("folders").innerHTML='<div class="item">Loading…</div>';
+  $("crumb").innerHTML=['<a data-i="-1">Top</a>',...path.map((p,i)=>`<a data-i="${i}">${esc(p.name)}</a>`)].join(" / ");
+  $("crumb").querySelectorAll("a").forEach(a=>a.onclick=()=>{path=path.slice(0,+a.dataset.i+1);loadFolders()});
+  try{const fs=await invoke("wizard_folders",{remote,drive,folder:cur});
+    $("folders").innerHTML=fs.length?fs.map(f=>`<div class="item" data-id="${esc(f.id)}" data-n="${esc(f.name)}"><span>📁 ${esc(f.name)}</span><span>›</span></div>`).join(""):'<div class="item" style="cursor:default;color:var(--mut)">No subfolders</div>';
+    $("folders").querySelectorAll(".item[data-id]").forEach(el=>el.onclick=()=>{path.push({id:el.dataset.id,name:el.dataset.n});loadFolders()})}
+  catch(e){$("folders").innerHTML=`<div class="item">${esc(e)}</div>`}fit()}
+$("n3").onclick=async()=>{$("n3").disabled=true;
+  const args={name:V.name.trim(),remote,drive,folder:path.length?path[path.length-1].id:"",force:false};
+  try{
+    const id=await createDrive(f=>invoke("wizard_create",{...args,force:f}),"in Google Drive");
+    if(id==null){$("n3").disabled=false;return}
+    remote=""; await invoke("connect_and_open",{id}); closeWin();
+  } catch(e){fail(e);$("n3").disabled=false}};
+
+// Escape: one step back where there is one; the page's own steps first
+window.JM_BACK=()=>{
+  if(at==="form"){if(EDIT)return false;toPick();return true}
+  if(at==="gkey"){clearInterval(keyT);toPick();return true}
+  if(at==="res"){$("br").click();return true}
+  if(at==="chk")return true;
+  return false};
+setTimeout(fit,20);
+</script></body></html>

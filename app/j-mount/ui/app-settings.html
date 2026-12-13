@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Settings</title><link rel="stylesheet" href="app.css"></head><body>
+<h1>Settings</h1><div class="hint" id="ver"></div>
+<h2>General</h2><div class="card">
+ <div class="f"><label>Open J-MOUNT at login<small>Drives set to connect at login start too</small></label><input type="checkbox" id="launchAtLogin"></div>
+ <div class="f"><label>Keep drives connected when J-MOUNT quits<small>On: drives stay in Finder and uploads keep going after you quit. Off: quitting disconnects all drives safely; unfinished uploads continue the next time you connect.</small></label><input type="checkbox" id="keepMountsOnQuit"></div>
+ <div class="f"><label>Notifications<small>Problems, offline, VPN changes, failed uploads</small></label><input type="checkbox" id="notifications"></div>
+</div>
+<h2>Security and network</h2><div class="card">
+ <div class="f"><label>Only connect over VPN, all drives<small>VPN is <b id="vpnstate">…</b> right now</small></label><input type="checkbox" id="vpnOnlyAll"></div>
+ <div class="f"><label>Speed limit<small>0 means no limit. Applies the next time a drive connects</small></label><span><input type="number" id="bwLimitMB" min="0" step="1"> MB/s</span></div>
+</div>
+<h2>Sign-ins</h2><div class="card">
+ <div class="f"><label>Keep sign-ins in the Keychain<small id="safetxt"></small></label><button id="safebtn" hidden>Protect now…</button></div>
+</div>
+<h2>Storage</h2><div class="card">
+ <div class="f"><label>Cache folder<small id="cachesize"></small></label><button id="opencache">Open folder</button></div>
+ <div class="f"><label>Logs</label><button id="openlogs">Open folder</button></div>
+</div>
+<h2>Junk files</h2><div class="card">
+ <div class="f"><label>Keep junk files off your drives<small>.DS_Store, ._ files, Thumbs.db and desktop.ini are removed before they upload. <span id="jb"></span></small></label><input type="checkbox" id="blockJunk"></div>
+ <div class="f"><label>Stop Finder making .DS_Store on drives<small id="junk"></small></label><button id="copyjunk">Copy command</button></div>
+</div>
+<h2>Setup and removal</h2><div class="card">
+ <div class="f"><label>Setup guide<small>Check the Finder menu, login and more</small></label><button id="setup">Open guide</button></div>
+ <div class="f"><label>Uninstall J-MOUNT<small>Disconnects drives, removes the Finder menu and login item. Your files on your drives are not touched.</small></label><button id="uninstall" style="color:var(--err)">Uninstall…</button></div>
+</div>
+<div class="hint foot">Changes are saved as you make them.</div>
+<script>window.JM_WAIT=true</script><script src="app.js"></script><script>
+const keys=["launchAtLogin","keepMountsOnQuit","notifications","vpnOnlyAll","bwLimitMB","blockJunk"]; let A={}, last="", chain=Promise.resolve(), t;
+const read=()=>{const s={};keys.forEach(k=>{const e=$(k);s[k]=e.type==="checkbox"?e.checked:Math.max(0,parseFloat(e.value)||0)});return s};
+invoke("get_app").then(a=>{A=a;keys.forEach(k=>{const e=$(k);e.type==="checkbox"?e.checked=!!a[k]:e.value=a[k]??0});last=JSON.stringify(read());
+  $("ver").textContent=a.rcloneVersion; $("cachesize").textContent=`${a.cacheSize||"0"} used · ${a.cacheDir}`;
+  $("junk").textContent=a.junkProtection?"✓ Active":"Not active. Paste the copied command in Terminal, then log out and in";
+  invoke("get_state").then(s=>{$("vpnstate").textContent=s.vpn?"connected":"not connected";$("jb").textContent=s.junkBlocked?`${s.junkBlocked} removed since J-MOUNT started.`:""}); jmReady()});
+function save(){clearTimeout(t); const s=read(), j=JSON.stringify(s); if(j===last) return; last=j;
+  chain=chain.then(async()=>{try{await invoke("save_app",{settings:s});fail("");saved()}catch(e){last="";fail("Could not save: "+e)}})}
+keys.forEach(k=>{const e=$(k); e.addEventListener("change",save); if(e.type!=="checkbox") e.addEventListener("input",()=>{clearTimeout(t);t=setTimeout(save,700)})});
+$("opencache").onclick=()=>invoke("open_folder",{dir:A.cacheDir}); $("openlogs").onclick=()=>invoke("open_folder",{dir:A.logsDir});
+$("copyjunk").onclick=()=>{invoke("copy_text",{text:"defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true"});saved("Command copied")};
+const SAFE={busy:"Encrypted. The Keychain is not open yet.",off:"Passwords and sign-ins are stored scrambled, not encrypted.",on:"Encrypted. The key is in your Keychain.",locked:"The Keychain entry is missing, so the saved sign-ins cannot be opened. Remove your drives and add them again."};
+async function safe(){try{const st=(await invoke("safe_status")).state;$("safetxt").textContent=SAFE[st];$("safetxt").style.color=st==="locked"?"var(--err)":"";$("safebtn").hidden=st!=="off"}catch(e){}}
+safe();
+$("safebtn").onclick=async()=>{
+  if(!await jmConfirm("Protect your sign-ins now?\n\nYour drives disconnect for a few seconds and connect again by themselves. A file you have open from a drive is interrupted.",{ok:"Protect now"}))return;
+  $("safebtn").disabled=true;
+  try{await invoke("safe_protect");fail("");saved("Sign-ins protected")}catch(e){fail(e)}
+  $("safebtn").disabled=false;safe()};
+$("setup").onclick=()=>openWin("setup");
+$("uninstall").onclick=async()=>{
+  if(!await jmConfirm("Uninstall J-MOUNT?\n\nAll drives are disconnected (only if nothing is still uploading), and the Finder menu and login item are removed. Your files on your drives are not touched.",{ok:"Uninstall",danger:true}))return;
+  const wipe=await jmConfirm("Also delete J-MOUNT's settings, drive list, history and cache on this Mac?\n\nChoose Delete them for a clean slate, or Keep them to leave them for a reinstall.",{ok:"Delete them",cancel:"Keep them",danger:true});
+  try{await invoke("uninstall",{removeData:wipe})}catch(e){fail(e)}};
+</script></body></html>

@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Activity</title><link rel="stylesheet" href="app.css">
+<style>
+.tools{display:flex;gap:8px;align-items:center;margin:12px 0 10px}.tools input{flex:1;width:auto}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg span{padding:5px 10px}.seg span.on{background:var(--acc);color:#fff}
+.h{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}.h:first-child{border-top:0}.h:hover{background:var(--line)}
+.h .ic{width:16px;font-weight:700;color:var(--acc)}.h .ic.down{color:var(--ok)}
+.h .nm{flex:1;min-width:0}.h .nm b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h .nm small{display:block;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h .rt{color:var(--mut);font-size:11px;text-align:right;white-space:nowrap}
+.day{padding:6px 12px;font-size:11px;color:var(--mut);background:var(--bg);border-top:1px solid var(--line);font-weight:600}
+</style></head><body>
+<h1>Activity</h1>
+<div class="tools" style="margin-top:8px"><div class="seg" id="tabs"><span data-t="now" class="on">Now</span><span data-t="history">History</span></div><span class="hint" id="count" style="margin-left:auto"></span></div>
+<div id="nowpane" class="pane"><div class="card grow" id="now" style="--grow-max:420px"></div></div><div id="histpane" class="pane">
+<div class="tools" id="histtools"><input type="text" id="q" placeholder="Search file name or folder…"><div class="seg" id="seg"><span data-f="all" class="on">All</span><span data-f="up">↑ Uploaded</span><span data-f="down">↓ Downloaded</span></div></div>
+<div class="card grow" id="list" style="--grow-max:420px"></div></div>
+<div class="bar"><button id="clear">Clear history</button></div>
+<script>window.JM_WAIT=true</script><script src="app.js"></script><script>
+let all=[], f="all";
+function render(){const q=$("q").value.toLowerCase(); let last="";
+  const rows=all.filter(e=>(f==="all"||e.dir===f)&&(!q||String(e.name).toLowerCase().includes(q)||String(e.mount).toLowerCase().includes(q)));
+  $("count").textContent=`${rows.length} of ${all.length} files · click to show in Finder`;
+  $("list").innerHTML=rows.length?rows.map((e,i)=>{const d=new Date(e.ts*1000), day=d.toLocaleDateString(undefined,{weekday:"short",year:"numeric",month:"short",day:"numeric"});
+    const head=day!==last?`<div class="day">${day}</div>`:""; last=day; const parts=String(e.name).split("/"), file=parts.pop();
+    const full=(e.mountDir?e.mountDir+"/":"")+e.name;
+    return head+`<div class="h" data-i="${all.indexOf(e)}" title="${esc(full)}"><span class="ic ${e.dir}">${e.dir==="down"?"↓":"↑"}</span>
+      <div class="nm"><b>${esc(file)}</b><small>${esc(e.mount)}${parts.length?" › "+esc(parts.join(" › ")):""}</small></div>
+      <div class="rt">${fmtSize(e.size)}<br>${d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</div></div>`}).join(""):'<div class="h" style="color:var(--mut)">Nothing here yet</div>';
+  document.querySelectorAll(".h[data-i]").forEach(r=>r.onclick=()=>reveal(all[+r.dataset.i]));
+}
+async function reveal(e){fail("");
+  try{const r=await invoke("reveal",{mountDir:e.mountDir||"",name:e.name});if(r==="folder")fail("The file is no longer there. The folder where it was is open instead.")}catch(err){fail(err)}}
+// right-click: show in Finder / copy paths
+document.addEventListener("contextmenu",ev=>{const row=ev.target.closest(".h[data-i]");if(!row)return;
+  const e=all[+row.dataset.i], full=(e.mountDir?e.mountDir+"/":"")+e.name;
+  showMenu(ev,[["Show in Finder",()=>reveal(e)],
+    ["Copy full path",()=>{invoke("copy_text",{text:full});saved("Full path copied")}],
+    ["Copy path in Drive",()=>{invoke("copy_text",{text:e.name});saved("Drive path copied")}]])});
+$("seg").querySelectorAll("span").forEach(s=>s.onclick=()=>{f=s.dataset.f;$("seg").querySelectorAll("span").forEach(x=>x.classList.toggle("on",x===s));render()});
+$("q").oninput=render;
+$("clear").onclick=async()=>{if(await jmConfirm("Clear the whole history list? (Your files are not affected.)",{ok:"Clear history"})){await invoke("clear_history");all=[];render();saved("History cleared")}};
+async function load(){all=await invoke("get_history",{limit:5000});if(tab==="history")render()} load(); setInterval(load,5000);
+// tabs
+let tab=new URLSearchParams(location.search).get("tab")||"now";
+function setTab(t){tab=t;$("tabs").querySelectorAll("span").forEach(x=>x.classList.toggle("on",x.dataset.t===t));
+  $("nowpane").hidden=t!=="now";$("histpane").hidden=t!=="history";$("clear").hidden=t!=="history";fail("");if(t==="history")render();else renderNow(last)}
+$("tabs").querySelectorAll("span").forEach(x=>x.onclick=()=>setTab(x.dataset.t));
+// live transfers
+let last=null;
+function renderNow(s){if(s)last=s; if(!s||tab!=="now")return;
+  const t=[...s.transfers,...(s.recent||[])], q=s.queued;
+  $("count").textContent=`${s.transfers.length} transferring · ${q.length} waiting`;
+  $("now").innerHTML=(t.length||q.length)?t.map(e=>`<div class="h"><span class="ic ${e.dir}">${e.done?"✓":e.dir==="down"?"↓":"↑"}</span>
+    <div class="nm"><b>${esc(String(e.name).split("/").pop())}</b><small>${esc(e.mount)} › ${esc(String(e.name).split("/").slice(0,-1).join(" › "))}</small>
+    <div class="prog" style="margin-top:5px"><i style="width:${e.pct||0}%"></i></div></div><div class="rt">${e.done?"Done":(e.pct||0)+"%"}<br>${e.done?fmtSize(e.size):fmtSize(e.speed)+"/s · "+fmtEta(e.eta)}</div></div>`).join("")
+    +q.map(e=>`<div class="h"><span class="ic">·</span><div class="nm"><b>${esc(String(e.name).split("/").pop())}</b><small>${esc(e.mount)} · waiting</small></div><div class="rt">${fmtSize(e.size)}</div></div>`).join("")
+    :'<div class="h" style="color:var(--mut)">Up to date</div>'}
+window.__TAURI__.event.listen("status",e=>renderNow(e.payload)); invoke("get_state").then(s=>{renderNow(s);setTab(tab);jmReady()});
+</script></body></html>

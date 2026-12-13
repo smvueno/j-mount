@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Setup</title><link rel="stylesheet" href="app.css">
+<style>
+.st{display:flex;gap:12px;align-items:center;padding:12px;border-top:1px solid var(--line)}.st:first-child{border-top:0}
+.ck{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;border:2px solid var(--line);color:transparent}
+.ck.ok{background:var(--ok);border-color:var(--ok);color:#fff}.ck.opt{border-style:dashed}
+.st .tx{flex:1}.st .tx b{display:block;font-weight:600}.st .tx small{color:var(--mut);font-size:12px}
+.st button{white-space:nowrap}.done{color:var(--ok);font-size:12px;font-weight:600}
+</style></head><body>
+<h1 id="h">Welcome to J-MOUNT</h1><div class="hint" id="lead">A few one-time steps. Each one ticks itself off when it is done. You can come back here any time from Settings.</div>
+<h2>Setup</h2><div class="card" id="steps"></div>
+<div class="bar"><span class="hint" id="sum" style="margin-right:auto"></span><button id="restart">Restart J-MOUNT</button><button class="p" id="finish">Done</button></div>
+<script src="app.js"></script><script>
+const STEPS=[
+ {k:"googleKey",t:"Google sign-in key",d:"Only needed for Google Drive: your own Google key (OAuth client ID and secret), once per Mac. Skip it if you will not add a Google drive.",btn:"Enter key",act:"googleKey",ok:s=>s.googleKey},
+ {k:"google",t:"Add a drive",d:"Google Drive, a server (SFTP, FTP, WebDAV) or a Windows share. Pick one and fill in the details.",btn:"Add drive",act:"addMount",ok:s=>s.google&&s.mounts>0},
+ {k:"volumeAccess",t:"Access to your drives",d:"macOS permission for J-MOUNT to work inside your drives. If it got stuck after an update, Fix resets it properly and asks once again.",btn:"Fix",act:"fixVolumeAccess",ok:s=>s.volumeAccess!=="denied"},
+ {k:"finderExt",t:"Finder menu",d:"Adds “J-MOUNT ▸” (Share, Copy link…) to right-click inside your drives. Turn on “J-MOUNT Finder” under Extensions.",btn:"Turn on",act:"finderExt",ok:s=>s.finderExt==="on"},
+ {k:"launchAtLogin",t:"Start at login",d:"J-MOUNT and your drives are ready when you log in.",btn:"Turn on",act:"launchAtLogin",ok:s=>s.launchAtLogin},
+ {k:"blockJunk",t:"Junk-file protection",d:"Keeps .DS_Store, ._ files, Thumbs.db out of your Drive.",btn:"Turn on",act:"blockJunk",ok:s=>s.blockJunk},
+];
+async function refresh(){const s=await invoke("setup_status"); let n=0;
+  $("steps").innerHTML=STEPS.map(x=>{const ok=x.ok(s); if(ok)n++;
+    return `<div class="st"><span class="ck ${ok?"ok":""}">✓</span><div class="tx"><b>${x.t}</b><small>${x.d}</small></div>
+      ${ok?'<span class="done">Done</span>':`<button data-a="${x.act}">${x.btn}</button>`}</div>`}).join("");
+  $("steps").querySelectorAll("button").forEach(b=>b.onclick=async()=>{try{await invoke("setup_action",{what:b.dataset.a});setTimeout(refresh,800)}catch(e){fail(e)}});
+  $("sum").textContent=`${n} of ${STEPS.length} done`;
+  // restart only helps when macOS access to the drives is missing
+  $("restart").disabled=s.volumeAccess!=="denied"; $("restart").title=$("restart").disabled?"Not needed right now":"Restart to apply the permission";
+}
+$("restart").onclick=()=>invoke("setup_action",{what:"restart"});
+$("finish").onclick=async()=>{await invoke("setup_done");closeWin()};
+const MODE=new URLSearchParams(location.search).get("mode")||"";
+if(MODE==="repair"){$("h").textContent="J-MOUNT needs a quick fix";$("lead").textContent="Your setup is still there. Something stopped working, usually a macOS permission after an update. Fix the item without a green tick, then press Done.";}
+if(MODE==="update"){$("h").textContent="J-MOUNT was updated";$("lead").textContent="This version has a new setup step. Your other settings are unchanged.";}
+refresh(); setInterval(refresh,2500);
+</script></body></html>

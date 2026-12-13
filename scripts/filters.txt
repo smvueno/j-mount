@@ -1,0 +1,16 @@
+# Junk that must never reach Google Drive (Mac + Windows). Shared by all methods and future Windows setup.
+# NOTE (tested 2026-12-10): filters do NOT block junk WRITTEN through a mount. Kept for listings/copy/sync use.
+# rclone filter syntax: "- pattern" excludes. Keep this list portable.
+- .DS_Store
+- ._*
+- .Spotlight-V100/**
+- .Trashes/**
+- .fseventsd/**
+- .TemporaryItems/**
+- .apdisk
+- .localized
+- Thumbs.db
+- ehthumbs.db
+- desktop.ini
+- $RECYCLE.BIN/**
+- ~$*

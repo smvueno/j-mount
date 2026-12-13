@@ -1,0 +1,127 @@
+/* J-MOUNT shared styles: tokens, base elements and every shared part. Rules: docs/ui-design.md */
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--acc:#2563eb;--ok:#22a06b;--warn:#d97706;--warn-strong:#b45309;--err:#dc2626;--off:#a1a1aa}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#2c2c2e;--fg:#f5f5f7;--mut:#98989d;--line:#3a3a3c;--acc:#3b82f6;--off:#636366}}
+*{box-sizing:border-box;margin:0}html{overflow-y:auto;overflow-x:hidden}
+body{-webkit-user-select:none;user-select:none;cursor:default;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg);padding:18px 18px 16px}
+h1{font-size:17px;margin-bottom:2px}.hint{color:var(--mut);font-size:12px}
+h2{font-size:12px;font-weight:500;color:var(--mut);margin:16px 10px 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.f{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-top:1px solid var(--line)}.f:first-child{border-top:0}
+.f label{flex:1}.f small{display:block;color:var(--mut);font-size:11px}
+input[type=text],input[type=number],input[type=password]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 8px;width:170px}
+input[type=number]{width:80px;text-align:right}input:focus{outline:2px solid var(--acc);border-color:transparent}
+details summary{cursor:default;color:var(--mut);margin:16px 2px 6px;font-size:12px}
+.bar{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:18px}
+button{font:inherit;border-radius:999px;padding:5px 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:default}
+button:disabled{opacity:.45;cursor:default}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;min-width:84px}
+code{font-size:11px;color:var(--mut);word-break:break-all}
+.list{max-height:196px;overflow-y:auto}.item{padding:9px 12px;border-top:1px solid var(--line);cursor:default;display:flex;justify-content:space-between}
+.item:first-child{border-top:0}.item:hover{background:var(--line)}.item.sel{background:var(--acc);color:#fff}
+.crumb{color:var(--mut);font-size:12px;margin:6px 2px}.crumb a{color:var(--acc);cursor:default}
+.big{padding:22px 16px;text-align:center}.big p{color:var(--mut);margin:6px 0 14px}
+
+/* native feel: the arrow never changes (except the I-beam inside text fields, like macOS) */
+*{cursor:default!important}
+input[type=text],input[type=number],input[type=password],textarea{cursor:text!important}
+input,textarea{-webkit-user-select:text;user-select:text;cursor:text}
+code{-webkit-user-select:text;user-select:text}
+
+/* slim custom scrollbar */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(128,128,128,.35);border-radius:4px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,.6);background-clip:padding-box}
+::-webkit-scrollbar-corner{background:transparent}
+
+/* hover feedback (cursor stays the arrow, like native apps) */
+button{transition:background .15s,border-color .15s,filter .15s}
+button:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 10%,var(--card));border-color:var(--acc)}
+button.p:hover:not(:disabled){filter:brightness(1.1);background:var(--acc)}
+button:active:not(:disabled){filter:brightness(.92)}
+.lnk,.crumb a{color:var(--acc);border-radius:4px;transition:background .15s;padding:1px 4px;margin:-1px -4px}
+.lnk:hover,.crumb a:hover{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.seg span{transition:background .15s}.seg span:not(.on):hover{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+/* every checkbox is a Mac-style switch */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:34px;height:20px;border-radius:10px;background:var(--off);position:relative;flex:none;margin:0;transition:background .2s,box-shadow .15s}
+input[type=checkbox]::before{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .2s}
+input[type=checkbox]:checked{background:var(--ok)}input[type=checkbox]:checked::before{transform:translateX(14px)}
+input[type=checkbox]:disabled{opacity:.45}
+input[type=checkbox]:hover:not(:disabled){box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent)}
+details summary:hover{color:var(--acc)}
+
+/* custom dropdowns (native ones render a gradient in dark mode) */
+select{-webkit-appearance:none;appearance:none;background-color:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:7px;
+  padding:5px 26px 5px 9px;font:inherit;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center;transition:border-color .15s,background-color .15s}
+select:hover:not(:disabled){border-color:var(--acc)}select:focus{outline:2px solid var(--acc);border-color:transparent}
+
+/* standard "done" indicator used across the app */
+#jm-saved{position:fixed;top:10px;left:50%;transform:translate(-50%,-6px);background:var(--ok);color:#fff;font-weight:600;font-size:12px;
+  padding:4px 12px;border-radius:999px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:50;box-shadow:0 4px 14px #0003}
+#jm-saved.show{opacity:1;transform:translate(-50%,0)}
+
+/* rows where the text field should use the full width next to a short label */
+.f.wide label{flex:0 0 auto;margin-right:4px}.f.wide input[type=text]{flex:1;width:auto;min-width:0}
+
+[hidden]{display:none!important}
+
+/* progress bar */
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--acc);border-radius:2px;transition:width .4s}
+.prog.big{height:10px;border-radius:999px;margin:8px 0;padding:0}   /* padding:0 because .big is also a page-wide class */
+
+/* right-click menu: showMenu(event, items) in app.js */
+#jm-menu{position:fixed;display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0003;padding:4px;min-width:190px;z-index:60}
+#jm-menu div{padding:6px 10px;border-radius:6px}#jm-menu div:hover{background:var(--acc);color:#fff}
+#jm-menu div.danger{color:var(--err)}#jm-menu div.danger:hover{background:var(--err);color:#fff}
+#jm-menu{max-height:calc(100vh - 16px);overflow-y:auto}#jm-menu small{display:block;font-size:11px;color:var(--mut);padding:5px 10px 2px}
+#jm-menu div span{float:right;max-width:150px;margin-left:14px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#jm-menu div:hover span{color:#fff}
+#jm-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+
+/* question dialog: jmConfirm() in app.js */
+#jm-ov{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px}
+#jm-dlg{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:16px;max-width:340px;width:100%}
+#jm-dlg .h{display:flex;gap:10px;align-items:flex-start}
+#jm-dlg .ic{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;background:var(--acc);color:#fff}
+#jm-dlg.danger .ic{background:var(--warn-strong)}
+#jm-dlg .m{white-space:pre-line;flex:1;max-height:50vh;overflow:auto;-webkit-user-select:text;user-select:text}
+#jm-dlg .b{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#jm-dlg button{padding:6px 14px;background:var(--bg)}
+#jm-dlg button.ok{background:var(--acc);border-color:var(--acc);color:#fff}
+#jm-dlg.danger button.ok{background:var(--warn-strong);border-color:var(--warn-strong)}
+#jm-dlg button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* window sizing (app.js). Fitted: long lists (.grow) are capped and scroll inside. Sized by hand: they fill the window. */
+.grow{max-height:var(--grow-max,320px);overflow-y:auto}
+body.jm-sized{display:flex;flex-direction:column;height:100vh;overflow-y:auto}
+body.jm-sized>*{flex:none}
+body.jm-sized .pane{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+body.jm-sized .pane>*{flex:none}
+body.jm-sized .grow,body.jm-sized .pane>.grow{flex:1 1 80px;min-height:80px;max-height:none}
+#jm-fit{position:fixed;top:8px;right:10px;width:24px;height:24px;padding:0;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--mut);z-index:40}
+#jm-fit svg{width:14px;height:14px}
+
+/* the one error line: fail() in app.js */
+#jm-err{color:var(--err);font-size:12px;margin-top:10px;-webkit-user-select:text;user-select:text}#jm-err:empty{display:none}
+/* closing note under a settings window */
+.foot{margin:14px 2px 0}
+
+/* a row that goes somewhere (opens a window or a section) */
+.f.nav:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.f.nav::after{content:"›";color:var(--mut);font-size:15px}
+.f.danger label{color:var(--err)}.f.danger::after{content:none}
+/* small round icon button */
+.ib{width:26px;height:26px;padding:0;border:0;background:none;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ib svg{width:16px;height:16px}
+.ib:hover:not(:disabled){background:var(--line);color:var(--fg);border:0}
+/* a list of things to pick or open: name, one grey line under it */
+.pick{padding:9px 12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}.pick:first-child{border-top:0}
+.pick .t{flex:1;min-width:0}.pick b{font-weight:600}.pick small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere;margin-top:1px}
+.pick:not(.off):hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.pick.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}.pick.off b{color:var(--mut)}
+.pick .mark{width:16px;color:var(--acc);font-weight:700;flex:none;text-align:center}.pick .go{color:var(--mut);font-size:15px}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--warn-strong);color:#fff;margin-left:6px;vertical-align:1px}
+.warn:not(.i){color:var(--warn-strong);font-weight:600;font-size:12px}
+/* a button that deletes or removes */
+button.danger{color:var(--err)}button.danger:hover:not(:disabled){border-color:var(--err)}

@@ -1,0 +1,49 @@
+# v0.1.0: first public preview
+
+The first public version of J-MOUNT. It works and I use it every day, but it is young. Please read the limits.
+
+## What works
+
+- Google Drive, SFTP, FTP, WebDAV and Windows shares (SMB) as drives in Finder, under `~/Mounts`, using the NFS
+  client built into macOS. No kernel extension and nothing else to install.
+- Menu-bar panel: drives with on/off switches, uploads and queue with progress, history.
+- Drives keep running when J-MOUNT is quit or crashes.
+- Cache with limits (size, hours, free disk space) and a "Clear cache" that refuses while uploads are waiting.
+- Finder right-click menu: share with people and copy link (Google Drive), copy link where the service has one,
+  create shortcut, copy path, reload, upload with a template.
+- Upload templates: folders built from names and dates, files sorted by type, capture date or camera, with preview.
+- J-MOUNT shortcuts instead of Finder aliases.
+- Junk-file blocker, read-only drives, connect over VPN only, speed limit, connect at login.
+- Keychain safe: sign-ins encrypted with rclone's config encryption, key in the login Keychain.
+- A drive's connection can be changed later.
+
+## What I have not verified
+
+- The reworked windows in the real app (checked in a browser preview and used daily in part).
+- "Clear cache" on a large real Google Drive cache.
+- Uploads of files and selections against Google Drive, and the template screens used from the app's own window.
+- Reading CR3, NEF, RAF and DNG files (none at hand).
+- FTP, WebDAV and SFTP against real servers (tested only against rclone's own pretend servers). One real
+  Windows share has been used.
+- SFTP sign-in with a key file.
+- Switching the Keychain safe on for sign-ins that already exist, and the first connect after a restart of the Mac.
+- A second Mac. Everything was tested on one machine.
+
+## Known limits
+
+- Apple Silicon only. Tested on macOS 15 only; the app asks for macOS 14 or newer.
+- Not notarized. macOS asks you to allow it once (Privacy & Security, "Open Anyway").
+- No automatic update.
+- Not built yet: offline folders, Windows, Dropbox, OneDrive and other storage types.
+- Google Drive needs your own Google OAuth client ID and secret (see the README).
+- Cache contents are not encrypted on disk. The local NFS server has no password (it listens on your Mac only).
+
+## How to install
+
+1. Download `J-MOUNT.zip` below, unzip it and put J-MOUNT in Applications.
+2. Open it. When macOS refuses, go to System Settings > Privacy & Security and click **Open Anyway**.
+3. Follow the setup guide and switch on the **J-MOUNT Finder** extension.
+4. Add a drive with the "+" button.
+
+Found a bug? Please open an issue, and remove passwords and server names from any log. If you can fix it,
+a pull request is very welcome.

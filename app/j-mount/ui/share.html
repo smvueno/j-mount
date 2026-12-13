@@ -1,0 +1,102 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Share</title><link rel="stylesheet" href="app.css">
+<style>
+.linkrow{display:block}.lbox{position:relative;width:100%}
+.lbox input{display:block;width:100%!important;font-size:11.5px;color:var(--mut);padding:6px 8px;text-overflow:ellipsis;white-space:nowrap;transition:border-color .15s}
+.lbox input:hover{border-color:var(--acc)}
+.p{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line)}.p:first-child{border-top:0}
+.av{width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.p .who{flex:1;min-width:0}.p .who b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p .who small{color:var(--mut);font-size:11px}
+.x{border:0;background:none;color:var(--mut);padding:2px 6px;border-radius:6px}.x:hover{color:var(--err)}
+.add{display:flex;gap:6px;padding:10px 12px}.add input{flex:1;width:auto}
+.pill{font-size:11px;padding:2px 8px;border-radius:9px;background:var(--line);color:var(--mut)}.pill.pub{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+#message{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px;resize:vertical;-webkit-user-select:text;user-select:text}
+#message:focus{outline:2px solid var(--acc);border-color:transparent}
+.p select{max-width:140px}
+</style></head><body>
+<h1 id="title">Share</h1><div class="hint" id="sub">Loading…</div>
+<h2>Link</h2><div class="card"><div class="f linkrow"><div class="lbox"><input type="text" id="link" readonly title="Click to copy"></div></div>
+ <div class="f"><label>Open in Google Drive</label><button id="openweb">Open</button></div></div>
+<h2>General access <span class="pill" id="state"></span></h2><div class="card">
+ <div class="f"><label id="acclabel">Restricted<small id="accsub">Only people added below can open it</small></label>
+  <select id="access"><option value="none">Restricted</option><option value="reader">Anyone with the link · Viewer</option><option value="commenter">Anyone with the link · Commenter</option><option value="writer">Anyone with the link · Editor</option></select></div>
+</div>
+<div class="card" id="limitbox" hidden style="margin-top:8px"><div class="f"><label id="limittext"></label><button id="limitbtn"></button></div></div>
+<h2>People with access</h2><div class="card grow" id="people" style="--grow-max:220px"></div>
+<div class="hint" id="drivenote" hidden style="margin:6px 2px 0">Shared drive members are managed in Google Drive. <span class="lnk" id="managedrive">Open shared drive ›</span></div>
+<h2>Add people</h2><div class="card"><div class="add"><input type="text" id="email" placeholder="name@gmail.com"><select id="role"><option value="reader">Viewer</option><option value="commenter">Commenter</option><option value="writer">Editor</option></select><button class="p" id="addbtn">Share</button></div>
+ <div class="f"><label>Notify by email<small>Google sends them an invitation with the link</small></label><input type="checkbox" id="notify" checked></div>
+ <div class="f" id="msgrow"><textarea id="message" rows="3" placeholder="Message (optional)"></textarea></div></div>
+<script>window.JM_WAIT=true</script><script src="app.js"></script><script>
+const path=new URLSearchParams(location.search).get("path"); let info=null;
+const roles={reader:"Viewer",commenter:"Commenter",writer:"Editor",fileOrganizer:"Content manager",organizer:"Manager",owner:"Owner"};
+const busy=b=>document.querySelectorAll("button,select,input").forEach(e=>{if(e.id!=="close")e.disabled=b});
+async function load(keepErr){ if(!keepErr)fail("");
+  try{info=await invoke("share_info",{path})}catch(e){$("sub").textContent="";fail(e);busy(true);jmReady();return}
+  busy(false); lastH=0; jmReady();
+  $("title").textContent=(info.isFolder?"📁 ":"📄 ")+info.name; $("sub").textContent=info.mount+(info.sharedDrive?" · shared drive":"");
+  $("link").value=(info.link||"").replace(/[?&]usp=[^&]*$/,"");
+  $("link").scrollLeft=0;
+  const inh=p=>(p.permissionDetails||[]).some(d=>d.inherited);
+  const member=p=>(p.permissionDetails||[]).some(d=>d.inherited&&d.permissionType==="member");
+  const pub=(info.permissions||[]).find(p=>p.type==="anyone"&&!(info.limited&&inh(p)&&!(p.permissionDetails||[]).some(d=>!d.inherited)));
+  const pubInherited=pub&&inh(pub);
+  $("access").value=pub?pub.role:"none"; $("state").textContent=pub?(pubInherited?"Public via parent folder":"Public link"):(info.limited?"Private · limited access":"Private"); $("state").className="pill"+(pub?" pub":"");
+  // limited access box
+  const lb=$("limitbox"); lb.hidden=true;
+  if(info.limited){lb.hidden=false;$("limittext").innerHTML="Limited access is on<small>This folder doesn't inherit access from its parent folders</small>";$("limitbtn").textContent="Restore inherited access";$("limitbtn").onclick=()=>change("unlimit");$("limitbtn").disabled=!info.canUnlimit}
+  else if(pubInherited){lb.hidden=false;
+    if(info.isFolder){$("limittext").innerHTML="Public because a parent folder is public<small>Make this folder private: stop inheriting access (limited access)</small>";$("limitbtn").textContent="Make private";$("limitbtn").onclick=()=>change("limit");$("limitbtn").disabled=!info.canLimit}
+    else{$("limittext").innerHTML="Public because its folder is public<small>Make the folder private, or move this file to a private folder</small>";$("limitbtn").textContent="—";$("limitbtn").disabled=true}}
+  $("drivenote").hidden=!info.sharedDrive; $("managedrive").onclick=()=>invoke("open_url",{url:"https://drive.google.com/drive/folders/"+info.driveId});
+  $("accsub").textContent=pub?`Anyone with the link can ${pub.role==="reader"?"view":pub.role==="commenter"?"comment":"edit"}`:"Only people added below can open it";
+  $("acclabel").firstChild.textContent=pub?"Anyone with the link":"Restricted";
+  const ppl=(info.permissions||[]).filter(p=>p.type!=="anyone").filter(p=>!(info.limited&&inh(p)&&!(p.permissionDetails||[]).some(d=>!d.inherited)&&!member(p)));
+
+  $("people").innerHTML=ppl.map(p=>{const d=p.permissionDetails||[], direct=d.some(x=>!x.inherited), isMember=member(p);
+    const src=direct?"":isMember?(info.driveId||""):((d.find(x=>x.inherited)||{}).inheritedFrom||"");
+    const scope=direct?"":isMember?"drive":"parent", name=p.displayName||p.emailAddress||p.domain||p.type;
+    const isMe=(p.emailAddress||"").toLowerCase()===info.me;
+    // safety: shared-drive membership is managed in Google Drive, and nobody can change their own access here
+    const editable=p.role!=="owner"&&!isMember&&!isMe&&(direct||src);
+    const opts=(isMember?["reader","commenter","writer","fileOrganizer","organizer"]:["reader","commenter","writer"]);
+    return `<div class="p"><span class="av">${esc(name[0]||"?").toUpperCase()}</span><div class="who"><b>${esc(name)}${isMe?" (You)":""}</b><small>${esc(p.emailAddress||p.type)}${isMember?" · shared drive member":!direct?" · from a parent folder":""}</small></div>
+      ${editable?`<select data-id="${p.id}" data-src="${src}" data-scope="${scope}">${opts.map(r=>`<option value="${r}" ${r===p.role?"selected":""}>${roles[r]}</option>`).join("")}</select><button class="x" data-rm="${p.id}" data-src="${src}" data-scope="${scope}" title="Remove access">✕</button>`:`<small style="color:var(--mut)">${roles[p.role]||p.role}</small>`}</div>`}).join("")||'<div class="p" style="color:var(--mut)">Only you</div>';
+  const ok=async(scope,what)=>scope==="drive"?await jmConfirm(`This person is a member of the whole shared drive.\n${what} applies to the entire shared drive and everything in it. Continue?`)
+    :scope==="parent"?await jmConfirm(`This access comes from a parent folder.\n${what} applies to that parent folder and everything inside it. Continue?`):true;
+  $("people").querySelectorAll("select").forEach(el=>el.onchange=async()=>{ if(await ok(el.dataset.scope,"Changing the role")) await change("role",{perm_id:el.dataset.id,role:el.value,target:el.dataset.src}); else load(); });
+  $("people").querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
+    const who=b.closest(".p").querySelector(".who b").textContent;
+    const yes=b.dataset.scope?await ok(b.dataset.scope,`Removing access for ${who}`):await jmConfirm(`Remove access for ${who}?\nThey will no longer be able to open “${info.name}”.`);
+    if(yes) await change("remove",{perm_id:b.dataset.rm,target:b.dataset.src}); });
+}
+async function change(action,o={}){busy(true);fail("");
+  try{await invoke("share_change",{path,action,email:o.email||"",role:o.role||"reader",permId:o.perm_id||"",notify:$("notify").checked,
+    message:$("message").value.trim(),target:o.target||""});await load();
+    saved({role:"Role updated",remove:"Access removed",public:"Link sharing on",add:"Shared",limit:"Folder made private",unlimit:"Inherited access restored"}[action]);return true}
+  catch(e){fail(e);busy(false);return false}}
+$("access").onchange=async()=>{
+  const v=$("access").value, any=(info.permissions||[]).find(p=>p.type==="anyone"), det=any?(any.permissionDetails||[]):[];
+  const direct=det.some(d=>!d.inherited), inherited=det.some(d=>d.inherited);
+  if(v==="none"){
+    if(!any){await load();return}
+    if(!await jmConfirm(`Turn off link sharing for “${info.name}”?\nPeople who only have the link will lose access.`)){await load();return}
+    // 1) remove a public grant set directly on this item
+    if(direct){ if(!await change("remove",{perm_id:any.id})) return; }
+    // 2) a public grant inherited from a parent folder still applies unless limited access is on
+    if(inherited&&!info.limited){
+      if(info.isFolder&&info.canLimit){ if(await jmConfirm("This folder is also public because a parent folder is public.\nTurn on limited access so only people listed directly keep access?")) await change("limit"); else await load(); }
+      else { await load(true); fail("This file is public because its folder is public. Make that folder private instead."); }
+    }
+    return;
+  }
+  // make public / change public role: edit the direct grant, or create one
+  if(any&&direct) await change("role",{perm_id:any.id,role:v}); else await change("public",{role:v});
+};
+$("addbtn").onclick=async()=>{const e=$("email").value.trim(); if(!/^\S+@\S+\.\S+$/.test(e)){fail("Enter a valid email address");return}
+  if(await change("add",{email:e,role:$("role").value})){$("email").value="";$("message").value=""}};
+$("notify").onchange=()=>{$("msgrow").hidden=!$("notify").checked};
+$("email").addEventListener("keydown",e=>{if(e.key==="Enter")$("addbtn").click()});
+$("link").onclick=()=>{const l=$("link");if(!l.value)return;l.select();invoke("copy_text",{text:l.value});saved("Link copied")};
+$("openweb").onclick=()=>invoke("open_url",{url:$("link").value});
+load();
+</script></body></html>

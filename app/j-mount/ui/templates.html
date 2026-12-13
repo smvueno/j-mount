@@ -1,0 +1,262 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Upload templates</title><link rel="stylesheet" href="app.css"><style>
+#page select{max-width:330px;min-width:0}
+.ic{width:16px;height:16px;flex:none;color:var(--mut)}.ic.a{color:var(--acc)}
+.v{color:var(--mut);font-size:12px;text-align:right;overflow-wrap:anywhere;max-width:50%}
+.lnk.add{margin:0}.f>small{flex:0 1 auto}.f.col{flex-direction:column;align-items:stretch;gap:8px}.f.col>label{flex:none}.f.col>small{font-size:11px;color:var(--mut)}
+.in{background:color-mix(in srgb,var(--bg) 55%,var(--card))}.low{border-top:1px solid var(--line)}
+/* the folders of a template */
+.lv{display:flex;align-items:center;gap:7px;padding:6px 12px;min-height:38px;border-top:1px solid var(--line)}.lv:first-child{border-top:0}
+.lv.rule{background:color-mix(in srgb,var(--bg) 55%,var(--card))}.lv .say,.say2{color:var(--mut);font-size:12px}
+.lv .nm{display:flex;flex-wrap:wrap;align-items:center;gap:3px;flex:1 1 auto;min-width:120px}
+.lv .elb{width:11px;height:13px;border-left:1.5px solid var(--off);border-bottom:1.5px solid var(--off);border-radius:0 0 0 4px;margin:-12px 0 0 6px;flex:none;opacity:.7}
+.lv .x{opacity:0}.lv:hover .x,.lv .x:focus-visible{opacity:1}
+.lv input.tx{min-width:14px;max-width:230px;background:none;border-color:transparent;padding:3px 4px}.lv input.tx:hover{border-color:var(--line)}.lv input.tx:focus{background:var(--bg)}
+.chip{padding:2px 10px;background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:transparent}.chip.bad{background:color-mix(in srgb,var(--err) 16%,transparent)}
+.plus{border:1px dashed var(--off);background:none;color:var(--mut);padding:1px 8px}
+/* choices */
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tog{padding:3px 11px;color:var(--mut)}.tog em{font-style:normal;color:var(--mut);margin-left:6px}
+.tog.on{background:color-mix(in srgb,var(--acc) 16%,var(--card));border-color:var(--acc);color:var(--fg)}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--bg)}.seg button{flex:1;border:0;background:none;padding:4px 8px}.seg button.on{background:var(--acc);color:#fff}
+.sum .t{flex:1;min-width:0}.sum small{overflow-wrap:anywhere}.sum .go{color:var(--mut);font-size:15px;transition:transform .15s}.sum.open .go{transform:rotate(90deg)}.sum:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+/* what comes out */
+.tree{font-size:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;max-height:300px;overflow-y:auto}
+.tree div{display:flex;gap:6px;align-items:center;padding:2px 0;overflow-wrap:anywhere}.tree .fo{font-weight:600}.tree .hi{color:var(--acc);font-weight:600}.tree em{font-style:normal;color:var(--mut);margin-left:2px}
+/* dragging over a name */
+.strip{font-size:18px;line-height:1.9;touch-action:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;overflow-wrap:anywhere}
+.strip span{padding:4px 0;white-space:pre-wrap}.strip span:hover{text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:5px}
+.strip span.on{background:color-mix(in srgb,var(--acc) 30%,transparent)}.strip span.new{background:color-mix(in srgb,var(--acc) 45%,transparent)}
+.strip span.a{border-radius:6px 0 0 6px;padding-left:3px}.strip span.z{border-radius:0 6px 6px 0;padding-right:3px}.strip span.a.z{border-radius:6px}
+.strip span[data-n]::before{content:attr(data-n);font-size:10px;font-weight:700;color:var(--acc);vertical-align:super;margin-right:2px}
+.two{display:flex;align-items:center;margin-top:6px}
+.res{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:baseline;gap:4px 10px;font-size:12px}.res span{color:var(--mut);overflow-wrap:anywhere}.res b{font-weight:600;overflow-wrap:anywhere}
+.res .no{font-weight:400;color:var(--mut)}.res em{font-style:normal;color:var(--warn-strong);font-size:11px}.fix{border:0;background:none;padding:0 4px;font-size:11px}
+</style></head><body><div id="page"></div>
+<script>window.JM_WAIT=true</script><script src="app.js"></script><script>
+// Upload templates: five pages in one window (list, start, edit, file, part). Each is a function that returns its elements.
+// What a template is: docs/upload-templates.md. Everything about names, dates and files is asked from the app.
+const mountFilter=new URLSearchParams(location.search).get("mount");
+let data={templates:[],mounts:[],parts:[],kinds:[],sampleFiles:[]}, page="list", cur=null, open=null, focusLast=false;
+const clone=o=>JSON.parse(JSON.stringify(o)), btn=(t,c,f)=>{const b=el("button",c,t);b.type="button";b.onclick=f;if(f.length)b.setAttribute("aria-haspopup","menu");return b};
+const ICONS={folder:'<path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.1l1.4 1.6h6.1c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z"/>',drive:'<rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M11.5 9.5h.01M4 9.5h4"/>',
+ folders:'<path d="M1.5 6.2c0-.6.5-1.1 1.1-1.1h2.5l1.2 1.3h4.4c.6 0 1.1.5 1.1 1.1v4.6c0 .6-.5 1.1-1.1 1.1H2.6c-.6 0-1.1-.5-1.1-1.1z"/><path d="M4.2 2.8h3l1.2 1.3h5c.6 0 1.1.5 1.1 1.1v5.3"/>',split:'<path d="M2 8h3.5c2 0 2-4 4-4H14M5.5 8c2 0 2 4 4 4H14"/><path d="M12 2l2 2-2 2M12 10l2 2-2 2"/>',
+ file:'<path d="M4 1.8h5l3.2 3.2v9.2H4z"/><path d="M9 1.8V5h3.2"/>',files:'<path d="M5.5 1.8h4l2.7 2.7v7H5.5z"/><path d="M3.3 4.5v9.7h6.5"/>',link:'<path d="M6 3.5H3.5v9h9V10M9 2.8h4.2V7M13 3L7.5 8.5"/>'};
+function ic(n,a){const s=document.createElementNS("http://www.w3.org/2000/svg","svg");Object.entries({viewBox:"0 0 16 16",class:"ic"+(a?" a":""),fill:"none",stroke:"currentColor","stroke-width":"1.4","stroke-linejoin":"round","stroke-linecap":"round"}).forEach(([k,v])=>s.setAttribute(k,v));s.innerHTML=ICONS[n];return s}
+// (a button whose action takes the event is one that opens a menu)
+const menu=(ev,items)=>{ev.stopPropagation();if(closeMenuOf(ev.currentTarget))return;const r=ev.currentTarget.getBoundingClientRect();showMenu({preventDefault(){},clientX:r.left,clientY:r.bottom+4},items,ev.currentTarget)};
+const tail=p=>p.split("/").filter(Boolean).slice(-2).join(" / "), remember=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}, recall=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+
+// ---------- what a folder name is made of: {text} or {part, first?, none?} ----------
+const T=x=>({text:x}), N=x=>({part:x}), O=x=>({part:x,first:true});
+const BUILTIN={folder:"Folder name",above:"Folder above",year:"Year",month:"Month",day:"Day"};
+const FIELDS={shot:["Capture date","Photos and videos from a camera or phone"],camera:["Camera","Photos and videos from a camera or phone"],lens:["Lens","Photos from a camera"],photographer:["Photographer","If it is set in the camera or photo app"],rating:["Rating","Stars given in a photo app"],title:["Title","Some documents"],author:["Author","Some documents"],
+  kind:["File type","Every file"],ext:["File ending","Every file"],made:["Date made","Every file, but copying can change it"]};
+const FMT={date:d=>d,ym:d=>d.slice(0,7),year:d=>d.slice(0,4),month:d=>d.slice(5,7),day:d=>d.slice(8),flat:d=>d.replace(/-/g,"")};
+const FN={date:"date",ym:"year and month",year:"year",month:"month",day:"day",flat:"date"};
+const FILEP=Object.fromEntries(["kind","ext","camera","lens","photographer","rating","title","author"].map(k=>[k,FIELDS[k][0]]));
+Object.keys(FMT).forEach(k=>{FILEP["shot"+k]="Capture "+FN[k];FILEP["made"+k]="Made "+FN[k]});
+const isDate=id=>/^(shot|made)/.test(id), fieldOf=id=>isDate(id)?id.slice(0,4):id;
+const isF=x=>!!x.part&&x.part in FILEP, splits=x=>isF(x)&&!x.first, ownPart=id=>data.parts.find(p=>p.id===id);
+const partName=id=>BUILTIN[id]||FILEP[id]||(ownPart(id)||{}).name||"Missing name part";
+const itemName=x=>!x.part?x.text:splits(x)?"Each "+FILEP[x.part].toLowerCase():partName(x.part);
+const levelText=l=>l.map(itemName).join(""), driveName=id=>(data.mounts.find(m=>m.id===id)||{}).name||"Missing drive";
+const where=t=>[driveName(t.mountId),...t.levels.map(levelText)].filter(Boolean).join(" / ")+(t.sort?`, then sorted by ${t.sort.rules.length} rule${t.sort.rules.length===1?"":"s"}`:"");
+const kindName=k=>k.replace(/^@/,""), kindHint=k=>(data.kinds.find(x=>"@"+x.name===k)||{}).hint||kindName(k);
+
+// ---------- page frame ----------
+async function load(){data=await invoke("tpl_list")}
+function go(p){page=p;hideMenu();draw();document.documentElement.scrollTop=document.body.scrollTop=0}
+function draw(){const r=$("page");r.className=page==="list"?"pane":"";r.replaceChildren(...({list:pList,start:pStart,edit:pEdit,file:pFile,part:pPart})[page]());setTimeout(fit,20)}
+window.JM_BACK=()=>{if(page==="list")return false;go(page==="part"?back:page==="file"?"edit":"list");return true};
+const head=(t,x)=>{const a=[el("h1",null,t)];if(x)a.push(el("div","hint",x));return a}, card=(...k)=>{const c=el("div","card");c.append(...k);return c};
+const bar=(...k)=>{const b=el("div","bar");b.append(...k);return b}, gap=()=>{const s=el("span");s.style.flex="1";return s};
+function pick(name,sub,f,badge){const r=el("div","pick"),x=el("div","t"),b=el("b",null,name);x.append(b);if(badge)b.after(el("span","badge",badge));x.append(el("small",null,sub));r.append(x,el("span","go","›"));r.onclick=f;return r}
+function choice(on,name,sub,f,right){const r=el("div","pick"+(on?" sel":"")),x=el("div","t");x.append(el("b",null,name),el("small",null,sub));r.append(el("span","mark",on?"✓":""),x);if(right)r.append(el("span","v",right));r.onclick=f;return r}
+function select(label,opts,value,f){const e=el("select");opts.forEach(([v,n])=>e.add(new Option(n,v)));e.value=value;e.setAttribute("aria-label",label);e.onchange=()=>f(e.value);return e}
+function row(label,control,sub){const r=el("div","f"),l=el("label",null,label);if(sub)l.append(el("small",null,sub));r.append(l,control);return r}
+function textRow(label,value,placeholder,f){const r=el("div","f wide"),i=el("input");i.type="text";i.value=value;i.placeholder=placeholder;i.setAttribute("aria-label",label);i.oninput=()=>f(i.value);r.append(el("label",null,label),i);r.input=i;return r}
+/// a small text field that takes one value: Enter or leaving it keeps it, Escape drops it
+function ask(at,placeholder,f){const i=el("input");i.type="text";i.placeholder=placeholder;at.replaceWith(i);i.focus();let done=false;const end=v=>{if(done)return;done=true;if(v)f(v);setTimeout(draw)};i.onkeydown=e=>{if(e.key==="Enter")end(i.value.trim());if(e.key==="Escape"){e.stopPropagation();end("")}};i.onblur=()=>end(i.value.trim())}
+
+// ---------- list and start ----------
+function pList(){
+  const ts=data.templates.filter(t=>!mountFilter||t.mountId===mountFilter);
+  const a=card(...ts.map(t=>pick(t.name,"→ "+where(t),()=>edit(clone(t)),t.transferMode==="move"?"Deletes from this Mac after upload":"")));a.classList.add("grow");a.style.setProperty("--grow-max","380px");
+  if(!ts.length)a.append(el("div","f","No templates yet. Click New template to make one."));
+  const from=p=>p.from==="file"?`a ${p.ext} file`:p.from==="above"?"the folder above":"the folder name";
+  const b=card(...data.parts.map(p=>pick(p.name,`Read from ${from(p)} · ${p.says.split(" + ").map(x=>x.replace(/^[A-Z]/,c=>c.toLowerCase())).join(" + ")} · `+(p.used.length?`used by ${p.used.length} template${p.used.length>1?"s":""}`:"not used yet"),()=>openPart(p,"list"))));
+  if(!data.parts.length)b.append(el("div","f","None yet. Make one when a name should be read in your own way."));
+  return [...head("Upload templates","To use one, right-click a folder or files in Finder and choose J-MOUNT."),el("h2",null,mountFilter?"Templates for "+driveName(mountFilter):"Templates"),a,el("h2",null,"My name parts"),b,
+    bar(btn("New name part",null,()=>openPart(null,"list")),btn("New template","p",()=>go("start")))]}
+function pStart(){
+  const mk=(levels,x)=>()=>edit({id:"",name:"",mountId:mountFilter||(data.mounts.find(m=>m.id!=="A")||data.mounts[0]||{}).id||"",levels,sort:null,include:[],exclude:[],skipJunk:true,conflictMode:"skip",transferMode:"copy",shortcut:"none",...x});
+  const c=card(pick("Same folder name","Clients / Suzuki Family",mk([[T("Clients")],[N("folder")]])),pick("Sorted by year","2026 / Suzuki Family",mk([[N("year")],[N("folder")]])));
+  if(ownPart("session"))c.append(pick("Capture One session","2026 / +2026-03-14 Kyoto, read from the session file",mk([[N("year")],[N("session")]],{exclude:["@Capture One folders","@TIFF","@Photoshop","*.tmp","*.crswap"],shortcut:"beside"})));
+  c.append(pick("Sorted by file type","Clients / Suzuki Family / RAW, JPEG, Video …",mk([[T("Clients")],[N("folder")],[N("kind")]])),pick("Empty","Build the folders yourself",mk([[]])));
+  const out=[...head("New template","Pick the closest one. Everything can be changed after."),el("h2",null,"Start from"),c];
+  if(data.templates.length)out.push(el("h2",null,"Or copy one of yours"),card(...data.templates.map(t=>pick(t.name,"→ "+where(t),()=>edit({...clone(t),id:"",name:t.name+" copy"})))));
+  return [...out,bar(btn("Cancel",null,()=>go("list")))]}
+
+// ---------- trying a template on a folder ----------
+let tries=recall("jm-tpl-tries",[]), tryPath=tries[0]||"", got=null, seq=0, tryT;
+/// Ask the app what this template does with the chosen folder. The last answer stays on screen until the new one is here.
+function tryIt(wait){clearTimeout(tryT);const n=++seq;tryT=setTimeout(async()=>{let r;try{r=await invoke("tpl_try",{template:cur,path:tryPath})}catch(x){r={error:String(x),values:{}}}if(n!==seq)return;got=r;if(page==="edit"){showResult();showMac();setTimeout(fit,20)}},wait||0)}
+async function chooseTry(){const p=await invoke("pick_path",{folder:true});if(p){tryPath=p;tries=[p,...tries.filter(x=>x!==p)].slice(0,5);remember("jm-tpl-tries",tries)}draw()}
+function edit(t){cur=t;open=null;got=null;go("edit")}
+function treeRow(box,depth,icon,text,cls,note){const q=el("div",cls);q.style.paddingLeft=depth*18+"px";q.append(ic(icon,cls?1:0),el("span",null,text));if(note)q.append(el("em",null,note));box.append(q)}
+function showResult(){const rb=$("result");if(!rb)return;if(!got)return rb.replaceChildren(el("small",null,"Looking…"));
+  if(got.error)return rb.replaceChildren(el("div","warn",got.error));
+  const tree=el("div","tree"), root={d:new Map(),g:null};
+  got.groups.forEach(g=>{let n=root;g.path.forEach(k=>{if(!n.d.has(k))n.d.set(k,{d:new Map(),g:null});n=n.d.get(k)});n.g=g});
+  const walk=(n,k)=>{n.d.forEach((b,a)=>{treeRow(tree,k,"folder",a,"fo");walk(b,k+1)});if(n.g&&n.g.count)treeRow(tree,k,"file",n.g.files.join(", ")+(n.g.count>n.g.files.length?` and ${n.g.count-n.g.files.length} more`:""))};
+  treeRow(tree,0,"drive",got.drive);walk(root,1);
+  const x=[tree,el("small",null,(got.total>got.shown?`The first ${got.shown} of ${got.total} files. `:"")+`${got.total} file${got.total===1?"":"s"}, each uploaded once.`+(got.left?` ${got.left} left out.`:""))];
+  if(got.warning)x.push(el("div","warn",got.warning));rb.replaceChildren(...x)}
+function showMac(){const m=$("mac");if(!m)return;m.replaceChildren();if(!got||got.error){m.hidden=true;return}m.hidden=false;const s=cur.shortcut;
+  if(s==="desktop"){treeRow(m,0,"folder","Desktop");treeRow(m,1,"link",got.shortcut,"hi");return}
+  treeRow(m,0,"folder",got.above);got.beside.forEach(b=>treeRow(m,1,"file",b));treeRow(m,1,"folder",got.folder,"","the folder you upload");
+  if(s==="inside")treeRow(m,2,"link",got.shortcut,"hi");got.inside.forEach(b=>treeRow(m,2,"file",b));if(s==="beside")treeRow(m,1,"link",got.shortcut,"hi")}
+
+// ---------- editor ----------
+const ctx2d=document.createElement("canvas").getContext("2d");
+function textWidth(f){ctx2d.font="13px -apple-system,BlinkMacSystemFont,sans-serif";f.style.width=Math.ceil(ctx2d.measureText(f.value||f.placeholder).width)+12+"px"}
+function partMenu(ev,add,levels){const vals=(got&&got.values)||{}, it=id=>[partName(id),()=>add(N(id)),"",vals[id]||"not found"];
+  menu(ev,[...(levels?[["New folder inside",()=>{const l=[T("")];levels.push(l);focusLast=l;draw();focusLast=false}]]:[]),["Text",()=>{focusLast=true;add(T(""))},"","type it yourself"],null,
+    "From the folder",it("folder"),it("above"),null,"From the files",["Capture date",()=>add(O("shotdate")),"",vals.shotdate||"first photo"],["Choose from a file…",()=>openFile({first:true,done:add})],null,
+    "Date in the name, or today",it("year"),it("month"),it("day"),null,"My name parts",...data.parts.map(p=>it(p.id)),["New name part…",()=>openPart(null,"edit",add)]])}
+function pEdit(){
+  const t=cur, out=head(t.id?"Edit template":"New template"), name=textRow("Name",t.name,"Customer Photos",v=>t.name=v), nc=card(name);nc.style.marginTop="12px";
+  const c=card(), line=(depth,...k)=>{const r=el("div","lv");r.style.paddingLeft=12+Math.max(0,depth-1)*19+"px";r.append(...k);c.append(r);return r}, elb=()=>el("span","elb"), tip=(b,x)=>{b.title=x;b.setAttribute("aria-label",x);return b};
+  line(0,ic("drive"),select("Drive",[...(data.mounts.some(m=>m.id===t.mountId)?[]:[[t.mountId,"Choose a drive"]]),...data.mounts.map(m=>[m.id,m.name])],t.mountId,v=>{t.mountId=v;draw()}));
+  const pieces=(n,l)=>l.forEach((x,j)=>{
+    if(x.part){const own=ownPart(x.part),f=isF(x),what=f&&FILEP[x.part].toLowerCase(),bad=!own&&!f&&!BUILTIN[x.part];
+      n.append(btn(itemName(x),"chip"+(bad?" bad":""),e=>menu(e,[own&&["Edit name part…",()=>openPart(own,"edit")],f&&["Change…",()=>openFile({...x,done:y=>l[j]=y})],f&&[(x.first?"":"✓ ")+"A folder for each "+what,()=>{delete x.first;draw()}],f&&[(x.first?"✓ ":"")+"One folder, from the first file",()=>{x.first=true;draw()}],["Remove",()=>{l.splice(j,1);draw()}]].filter(Boolean))))}
+    else{const f=el("input","tx");f.type="text";f.value=x.text;f.placeholder="text";f.setAttribute("aria-label","Text");textWidth(f);f.oninput=()=>{x.text=f.value;textWidth(f);tryIt(150)};f.onkeydown=e=>{if(e.key==="Backspace"&&!f.value){l.splice(j,1);draw();e.preventDefault()}};n.append(f);if(focusLast===l&&j===l.length-1)setTimeout(()=>f.focus())}});
+  const adder=(get,levels)=>tip(btn("+","plus",e=>partMenu(e,x=>{const l=get();if(x.part&&l.length&&l[l.length-1].part)l.push(T(" "));l.push(x);if(focusLast)focusLast=l;page="edit";draw();focusLast=false},levels)),levels?"Add a folder, text or a name part":"Add text or a name part");
+  const look=ls=>ic(ls.some(l=>l.some(splits))?"folders":"folder",1);
+  t.levels.forEach((l,i)=>{const n=el("div","nm");pieces(n,l);n.append(adder(()=>l));line(i+1,elb(),look([l]),n,tip(btn("×","ib x",()=>{t.levels.splice(i,1);draw()}),"Remove this folder"))});
+  const pathLine=(levels,depth)=>{const n=el("div","nm");levels.forEach((l,i)=>{if(i)n.append(el("span","say","›"));pieces(n,l)});n.append(adder(()=>levels[levels.length-1],levels));line(depth,elb(),look(levels),n)};
+  const end=t.levels.length+1, each=p=>()=>{t.levels.push([N(p)]);draw()};
+  if(!t.sort)line(end,elb(),ic("files"),el("div","say","Files land here"),gap(),btn("Add folder inside","lnk add",()=>{t.levels.push([]);draw()}),btn("Sort files…","lnk add",e=>menu(e,[
+    "A folder for each",["File type",each("kind"),"","RAW, JPEG, Video …"],["Capture date",each("shotdate"),"","2026-03-14 …"],["Camera",each("camera"),"","ILCE-7M4 …"],["Choose from a file…",()=>openFile({first:false,done:y=>t.levels.push([y])})],null,
+    ["My own rules…",()=>{t.sort={rules:[{match:["RAW"],levels:[[T("RAW")]]},{match:["JPEG"],levels:[[T("JPEG")]]}],rest:[]};draw()},"","some here, some there"]])));
+  else{
+    t.sort.rules.forEach((u,i)=>{const n=el("div","nm");n.append(el("span","say",i?"Else if it is":"If it is"));
+      u.match.forEach((k,j)=>{if(j)n.append(el("span","say","or"));n.append(btn(k.f?FIELDS[k.f][0]+" "+k.v:k,"chip",e=>menu(e,[["Remove",()=>{u.match.splice(j,1);draw()}]])))});
+      const p=tip(btn("+","plus",e=>menu(e,[...data.kinds.filter(k=>!k.folder&&!u.match.includes(k.name)).map(k=>[k.name,()=>{u.match.push(k.name);draw()},"",k.hint]),null,
+        ["Choose from a file…",()=>openFile({rule:true,done:y=>u.match.push(y)}),"","camera, rating …"],["By file name…",()=>ask(p,"*_web.jpg",v=>u.match.push(v)),"","*_web.jpg"]])),"Add what it can be");n.append(p);
+      line(end,elb(),ic("split"),n,tip(btn("×","ib x",()=>{t.sort.rules.splice(i,1);if(!t.sort.rules.length){t.levels.push(...t.sort.rest);t.sort=null}draw()}),"Remove this rule")).classList.add("rule");
+      if(!u.levels.length)u.levels.push([]);pathLine(u.levels,end+1)});
+    line(end,elb(),ic("split"),el("div","nm say","All other files")).classList.add("rule");
+    const last=t.levels[t.levels.length-1];
+    if(t.sort.rest.length)pathLine(t.sort.rest,end+1);else line(end+1,elb(),ic("files"),el("div","say",last?`Stay in “${levelText(last)}”`:"Land at the top of the drive"),gap(),btn("Add folder inside","lnk add",()=>{t.sort.rest.push([]);draw()}));
+    const ft=el("div","f");ft.append(el("small",null,"The first rule that fits decides."),gap(),btn("Stop sorting","lnk add",()=>{t.sort=null;draw()}),btn("Add rule","lnk add",()=>{t.sort.rules.push({match:[],levels:[[]]});draw()}));c.append(ft)}
+  const rb=el("div","f col");rb.id="result";
+  const rc=card(row("Try it with",select("Try it with",[["","An example"],...[...new Set([...tries,tryPath])].filter(Boolean).map(p=>[p,tail(p)]),["+","Choose a folder…"]],tryPath,v=>{if(v==="+")return chooseTry();tryPath=v;draw()})),rb);
+  out.push(nc,el("h2",null,"Where it goes"),c,el("h2",null,"What you get"),rc,el("h2",null,"Options"));
+  // folded options: each line says what it does now
+  const o=card(), fold=(id,title,sum,warn,body)=>{const r=el("div","f sum"+(open===id?" open":"")),x=el("div","t");x.append(el("div",null,title),el("small",warn?"warn":null,sum));r.append(x,el("span","go","›"));r.onclick=()=>{open=open===id?null:id;draw()};o.append(r);if(open===id)body().forEach(b=>{b.classList.add("in");o.append(b)})};
+  const out2=[...(t.skipJunk?["junk files"]:[]),...t.exclude.map(kindName)].join(", ");
+  fold("files","Which files",t.include.length?"Only "+t.include.map(kindName).join(", ")+(out2?". Leaves out "+out2:""):out2?"Everything except "+out2:"Everything",false,()=>{
+    const chips=(key,title,hint,junk)=>{const f=el("div","f col"),l=el("label",null,title),w=el("div","chips"),tog=(k,n,h,on,f)=>{const b=btn(n,"tog"+(on?" on":""),()=>{f();draw()});b.title=h;b.setAttribute("aria-pressed",on);w.append(b)};l.append(el("small",null,hint));
+      if(junk)tog("","Junk files",".DS_Store, ._ files, Thumbs.db and similar",t.skipJunk,()=>t.skipJunk=!t.skipJunk);
+      [...new Set([...data.kinds.filter(k=>junk||!k.folder).map(k=>"@"+k.name),...t[key]])].forEach(k=>tog(k,kindName(k),kindHint(k),t[key].includes(k),()=>{const i=t[key].indexOf(k);i<0?t[key].push(k):t[key].splice(i,1)}));
+      const a=btn("+ Your own","plus",()=>ask(a,"*.psd or a folder name",v=>{if(!t[key].includes(v))t[key].push(v)}));w.append(a);f.append(l,w);return f};
+    return [chips("exclude","Leave out","These are never uploaded",true),chips("include","Only take","Pick none to take everything else")]});
+  const CF={skip:"Leave them alone",newer:"Update if mine is newer",overwrite:"Replace if changed"}, move=t.transferMode==="move";
+  fold("after","Uploading",(move?"Deletes files from this Mac after upload":"Keeps the files on this Mac")+". Files already there: "+CF[t.conflictMode].toLowerCase(),move,()=>{
+    const cs=select("Files already on the drive",Object.entries(CF),t.conflictMode,v=>{t.conflictMode=v;draw()});if(move)[...cs.options].find(x=>x.value==="newer").disabled=true;
+    return [row("Files already on the drive",cs),row("Files on this Mac",select("Files on this Mac",[["copy","Keep them"],["move","Delete after upload"]],t.transferMode,v=>{t.transferMode=v;if(v==="move"&&t.conflictMode==="newer")t.conflictMode="skip";draw()}),move?"Each file is deleted once it is safely on the drive":"")]});
+  fold("short","J-MOUNT shortcut",{none:"None",inside:"Inside the folder you upload",beside:"Next to the folder you upload",desktop:"On the Desktop"}[t.shortcut],false,()=>{
+    const f=el("div","f col"),l=el("label",null,"Leave a shortcut on this Mac"),g=el("div","seg");l.append(el("small",null,t.sort||t.levels.some(l=>l.some(splits))?"It opens the last folder that all files share":"It opens the uploaded folder on the drive"));
+    [["none","None"],["inside","Inside folder"],["beside","Next to folder"],["desktop","Desktop"]].forEach(([k,v])=>g.append(btn(v,t.shortcut===k?"on":"",()=>{t.shortcut=k;draw()})));f.append(l,g);if(t.shortcut!=="none"){const m=el("div","tree");m.id="mac";f.append(m)}return [f]});
+  out.push(o);
+  const k=[];if(t.id)k.push(btn("Delete template…","danger",async()=>{if(!await jmConfirm(`Delete the template “${t.name}”?\n\nNothing on ${svcThe(data.mounts.find(m=>m.id===t.mountId))} changes.`,{ok:"Delete",danger:true}))return;
+    try{await invoke("tpl_delete",{id:t.id});await load();go("list");saved("Template deleted")}catch(x){fail("Could not delete: "+x)}}));
+  k.push(gap(),btn("Cancel",null,()=>go("list")),btn("Save template","p",async()=>{if(!t.name.trim()){name.input.focus();return fail("Give the template a name.")}
+    try{await invoke("tpl_save",{template:t});await load();go("list");saved("Template saved")}catch(x){fail("Could not save: "+x)}}));
+  out.push(bar(...k));setTimeout(()=>{showResult();showMac()});tryIt();return out}
+
+// ---------- choose from what is written inside a file ----------
+let pk=null, files=recall("jm-tpl-files",[]);
+function openFile(o){const id=o.part;pk={none:"folder",...o,first:!!o.first,field:id?fieldOf(id):null,fmt:id&&isDate(id)?id.slice(4):"date",src:pk?pk.src:files[0]||"0",facts:null};readFile()}
+async function readFile(){const s=pk.src, i=/^\d+$/.test(s);pk.error="";try{pk.facts=(await invoke("file_facts",{path:i?"":s,sample:i?+s:0})).facts}catch(x){pk.facts={};pk.error=String(x)}
+  if(pk.field&&!pk.facts[pk.field]&&pk.rule)pk.field=null;if(page!=="file")go("file");else draw()}
+function pFile(){
+  const f=pk.facts, out=head(pk.rule?"Sort by file information":"Choose from a file","Pick a file like the ones you upload. J-MOUNT shows what is written inside it; click what you want to use.");
+  const c=card(row("File",select("File",[...[...new Set([...files,/^\d+$/.test(pk.src)?"":pk.src])].filter(Boolean).map(p=>[p,p.split("/").pop()]),...data.sampleFiles.map((n,i)=>[String(i),n+" (example)"]),["+","Choose a file…"]],pk.src,async v=>{
+    if(v==="+"){v=await invoke("pick_path",{folder:false});if(!v)return draw();files=[v,...files.filter(x=>x!==v)].slice(0,5);remember("jm-tpl-files",files)}pk.src=v;readFile()})));c.style.marginTop="12px";
+  const l=card();if(pk.error)l.append(el("div","f warn",pk.error));
+  Object.entries(FIELDS).filter(([k])=>f[k]&&!(pk.rule&&["shot","made","kind"].includes(k))).forEach(([k,[n,w]])=>l.append(choice(pk.field===k,n,w,()=>{pk.field=k;draw()},f[k])));
+  if(!pk.error&&!f.shot){const w=el("div","f");w.append(el("small",null,"No capture date in this file. Screenshots, documents and pictures from the web often have none."));l.append(w)}
+  out.push(c,el("h2",null,"What this file says"),l);const d=pk.field==="shot"||pk.field==="made", id=d?pk.field+pk.fmt:pk.field;
+  if(pk.field&&!pk.rule){const g=card(), sel=(label,key,opts)=>g.append(row(label,select(label,opts,String(pk[key]),v=>{pk[key]=key==="first"?v==="true":v;draw()})));
+    if(d)sel("Write it as","fmt",Object.entries(FMT).map(([k,w])=>[k,w(f[pk.field]||"2026-03-14")]));
+    sel("When the files differ","first",[["true","One folder, from the first file"],["false","A folder for each"]]);
+    if(pk.field==="shot")sel("Files without it","none",[["folder","Go in “No date”"],["made","Use the date the file was made"]]);
+    else if(!["kind","ext","made"].includes(pk.field))g.append(row("Files without it",el("span","v",`Go in “No ${FILEP[pk.field].toLowerCase()}”`)));
+    out.push(el("h2",null,"How to use it"),g)}
+  const use=btn(pk.rule?"Use in rule":"Use in folder name","p",()=>{const y=pk.rule?{f:pk.field,v:f[pk.field]}:{part:id,...(pk.first?{first:true}:{}),...(pk.field==="shot"&&pk.none==="made"?{none:"made"}:{})};page="edit";pk.done(y);go("edit")});use.disabled=!pk.field;
+  return [...out,bar(btn("Cancel",null,()=>go("edit")),use)]}
+
+// ---------- name part: drag over what to keep ----------
+// p.exs holds the names that were dragged on; at[k] is the place of bit k in that name, counted in characters
+let back="list", addTo=null, part=null, others=[];
+const read=(name,bits)=>invoke("name_read",{name,bits});
+async function examples(p){const r=await invoke("name_examples",{path:tryPath,from:p.from,ext:p.ext||""});others=r.others;return r.example}
+async function openPart(p,b,add){back=b;addTo=add||null;p=p?clone(p):{id:"",name:"",from:"above",ext:"",bits:[],join:" ",tidy:{},missing:"stop"};
+  const ex=await examples(p);if(!p.exs||!p.exs.length)p.exs=[{name:ex,at:[]}];
+  const r=await read(p.exs[0].name,p.bits);if(p.exs[0].at.length!==p.bits.length){p.bits=p.bits.filter((_,k)=>r.at[k]);p.exs=[{name:r.name,at:r.at.filter(Boolean)}]}
+  part=p;go("part")}
+function pPart(){
+  const p=part, info=new Map(), out=head(p.id?"Edit name part":"New name part","A bit of text J-MOUNT reads for you at every upload, such as a client or a job number.");
+  // another source means other names: take a new example, unless something is marked already
+  const source=async()=>{const ex=await examples(p);if(!p.bits.length)p.exs=[{name:ex,at:[]}];return part===p&&page==="part"};
+  const from=(k,n,sub)=>choice(p.from===k,n,sub,async()=>{p.from=k;if(k==="file"&&!p.ext)p.ext=".cosessiondb";if(await source())draw()});
+  const c=card(from("folder","The folder you upload","Its own name"),from("above","The folder above it","The name of the folder it sits in"),from("file","The name of a file","A project or session file next to the folder, or inside it"));
+  if(p.from==="file"){let w;const f=textRow("File ends in",p.ext,".cosessiondb",v=>{p.ext=v.trim();clearTimeout(w);w=setTimeout(async()=>{if(await source())redo(true)},400)});c.append(f,row("If there is no such file",select("If there is no such file",[["stop","Don’t upload, tell me why"],["folder","Use the folder name"]],p.missing,v=>p.missing=v)));[...c.children].slice(-2).forEach(x=>x.classList.add("in"))}
+  const exRow=textRow("Example name",p.exs[0].name,"",async v=>{const n=++turn,r=await read(v,kept);if(n!==turn)return;p.bits=clone(kept).filter((_,k)=>r.at[k]);p.exs=[{name:r.name,at:r.at.filter(Boolean)}];redo()});
+  let kept=clone(p.bits), turn=0;exRow.input.onfocus=()=>kept=clone(p.bits);   // typing through a half-finished name must not lose a bit
+  const st=el("div","f col"), low=el("div","low"), chars=e=>[...e.name];
+  async function redo(newExample){const n=++turn;for(const e of p.exs)if(!info.has(e.name)){const r=await read(e.name,[]);e.name=r.name;info.set(e.name,r)}
+    const L=await invoke("name_learn",{q:{exs:p.exs,bits:p.bits,join:p.join,tidy:p.tidy,others:others.filter(o=>!p.exs.some(e=>e.name===o))}});if(n!==turn||p.exs.some(e=>!info.has(e.name)))return;   // something newer is on its way
+    L.bits.forEach((b,k)=>p.bits[k].rules=b.rules);if(newExample)exRow.input.value=p.exs[0].name;strips();learned(L);setTimeout(fit,20)}
+  const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+  const drop=(e,k)=>{if(e===p.exs[0]){p.bits.splice(k,1);p.exs.forEach(x=>x.at.splice(k,1))}else e.at[k]=null;redo()};
+  function mark(e,at,rule){ // over a kept bit: change it. Somewhere else: one more bit
+    const hits=e.at.map((x,k)=>x&&x[0]<at[1]&&at[0]<x[1]?k:-1).filter(k=>k>=0);
+    if(hits.length){if(e===p.exs[0])hits.slice(1).reverse().forEach(k=>{p.bits.splice(k,1);p.exs.forEach(x=>x.at.splice(k,1))});e.at[hits[0]]=at;if(rule)p.bits[hits[0]].rules=[rule]}
+    else if(e===p.exs[0]){const n=e.at.findIndex(x=>x[0]>at[0]),k=n<0?e.at.length:n;p.bits.splice(k,0,{rules:rule?[rule]:[]});p.exs.forEach(x=>x.at.splice(k,0,x===e?at:null))}
+    else{let k=e.at.findIndex(x=>!x);if(k<0)k=e.at.map((x,k)=>[Math.abs(x[0]-at[0]),k]).sort((a,b)=>a[0]-b[0])[0][1];e.at[k]=at}
+    redo()}
+  function strip(e){const w=el("div","strip"),s=chars(e),d=info.get(e.name).date,t=[],word=c=>/[A-Za-zÀ-ɏ'’]/.test(c)?1:/\d/.test(c)?2:0;
+    for(let i=0;i<s.length;){let j=i+1;if(d&&i===d[0])j=d[1];else if(word(s[i]))while(j<s.length&&word(s[j])===word(s[i])&&!(d&&j===d[0]))j++;t.push([i,j]);i=j}
+    const text=(a,z)=>s.slice(a,z).join("");w.append(...t.map(x=>el("span",null,text(...x))));const kids=[...w.children],on=kids.map(()=>""),many=p.bits.length>1;
+    e.at.forEach((b,k)=>{if(!b)return;const a=t.findIndex(x=>x[1]>b[0]),z=t.reduce((m,x,i)=>x[0]<b[1]?i:m,0);for(let i=a;i<=z;i++)on[i]="on"+(i===a?" a":"")+(i===z?" z":"");if(many&&kids[a])kids[a].dataset.n=k+1});
+    const paint=(a,z)=>kids.forEach((x,i)=>{x.className=i>=a&&i<=z?"on new"+(i===a?" a":"")+(i===z?" z":""):on[i]});paint(-1,-2);
+    let a=null,z=null;const hit=v=>{const x=document.elementFromPoint(v.clientX,v.clientY);return x&&x.parentNode===w?kids.indexOf(x):-1};
+    w.onpointerdown=v=>{const i=hit(v);if(i<0||v.button)return;a=z=i;try{w.setPointerCapture(v.pointerId)}catch(x){}paint(a,z);v.preventDefault()};
+    w.onpointermove=v=>{if(a==null)return;const i=hit(v);if(i>=0){z=i;paint(Math.min(a,z),Math.max(a,z))}};w.onpointercancel=()=>{a=null;paint(-1,-2)};
+    w.onpointerup=()=>{if(a==null)return;const one=a===z;let i=t[Math.min(a,z)][0],j=t[Math.max(a,z)][1];a=null;const k=e.at.findIndex(x=>x&&x[0]<j&&i<x[1]);if(one&&k>=0)return drop(e,k);while(i<j&&/\s/.test(s[i]))i++;while(j>i&&/\s/.test(s[j-1]))j--;if(j>i)mark(e,[i,j]);else paint(-1,-2)};return w}
+  const lab=(t,x)=>{const l=el("label",null,t);l.append(el("small",null,x));return l};
+  function strips(){const e=p.exs[0], fo=info.get(e.name).found;
+    if(!e.name)return st.replaceChildren(lab("Drag over what to keep","Type an example name first."));
+    st.replaceChildren(lab("Drag over what to keep",p.bits.length?"Drag somewhere else to keep one more bit. Click a marked bit to drop it.":"Nothing marked yet, so the whole name is kept."),strip(e));
+    if(fo.length){const r=el("div","chips");r.append(el("span","say2","Or click:"));fo.forEach(x=>{const k=e.at.findIndex(a=>same(a,x.at)),b=btn(x.label,"tog"+(k>=0?" on":""),()=>k>=0?drop(e,k):mark(e,x.at,x.rule));b.append(el("em",null,x.text));r.append(b)});st.append(r)}
+    p.exs.slice(1).forEach(e=>{const l=el("div","two");l.append(lab("Show it in this name too","Drag over the right bit. It learns from both names."),btn("Remove","lnk add",()=>{p.exs.splice(p.exs.indexOf(e),1);redo()}));st.append(l,strip(e))})}
+  function learned(L){const rows=[], key=JSON.stringify;
+    L.bits.forEach((b,k)=>{const t=chars(p.exs[0]).slice(...p.exs[0].at[k]).join(""), l=el("label",null,"How to find "), i=b.options.findIndex(o=>key(o.rules)===key(b.rules));l.append(el("b",null,(L.bits.length>1?k+1+" ":"")+t));
+      const r=el("div","f");r.append(l,select("How to find "+t,b.ok?b.options.map((o,n)=>[String(n),o.label]):[["","No clear rule yet. Try a little more or less"]],b.ok?String(i):"",v=>{p.bits[k].rules=b.options[+v].rules;redo()}));rows.push(r)});
+    if(L.bits.length>1)rows.push(row("Between the bits",select("Between the bits",[[" ","A space"],["_","_"],["-","-"],["","Nothing"]],p.join,v=>{p.join=v;redo()})));
+    [["date","Write dates the same way"],["hon","Leave out 様, さん, 御中 …"],["width","Use normal letters and numbers"]].forEach(([k,t])=>{const x=L.tidy[k];if(!x&&!p.tidy[k])return;const b=el("input");b.type="checkbox";b.checked=!!p.tidy[k];b.setAttribute("aria-label",t);b.onchange=()=>{p.tidy[k]=b.checked;redo()};rows.push(row(t,b,x?`${x.from} becomes ${x.to}`:""))});
+    const g=el("div","res"), rd=el("div","f col");L.results.forEach((r,i)=>{const b=el("b",r.whole?"no":null,r.value);if(r.whole)b.append(el("em",null," whole name"));if(r.missing)b.append(el("em",null,` ${r.missing} missing`));
+      g.append(el("span",null,r.name),el("span",null,"→"),b,i<p.exs.length||!L.bits.length?el("span"):btn("Wrong?","lnk fix",async()=>{const x=await read(r.name,p.bits);p.exs.push({name:x.name,at:x.at});redo()}))});
+    rd.append(el("label",null,"With other names"),g);low.replaceChildren(...rows,rd)}
+  const name=textRow("Name",p.name,"Client",v=>p.name=v);
+  out.push(el("h2",null,"1. Read it from"),c,el("h2",null,"2. What to keep"),card(exRow,st,low),el("h2",null,"3. Call it"),card(name));
+  const k=[];if(p.id)k.push(btn("Delete name part…","danger",async()=>{if(p.used&&p.used.length)return fail(`“${p.used[0]}” still uses this name part. Take it out there first.`);if(!await jmConfirm(`Delete the name part “${p.name}”?`,{ok:"Delete",danger:true}))return;
+    try{await invoke("part_delete",{id:p.id});await load();go(back);saved("Name part deleted")}catch(x){fail(x)}}));
+  k.push(gap(),btn("Cancel",null,()=>go(back)),btn("Save name part","p",async()=>{if(!p.name.trim()){name.input.focus();return fail("Give the name part a name.")}
+    try{const id=await invoke("part_save",{part:p});await load();page=back;if(addTo)addTo(N(id));go(back);saved("Name part saved")}catch(x){fail(x)}}));
+  redo();return [...out,bar(...k)]}
+load().then(()=>{draw();jmReady()});
+</script></body></html>

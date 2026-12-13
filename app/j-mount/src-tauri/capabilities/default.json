@@ -1,0 +1,16 @@
+{
+ "identifier": "default",
+ "windows": [
+  "*"
+ ],
+ "permissions": [
+  "core:default",
+  "positioner:default",
+  "core:window:allow-close",
+  "core:window:allow-set-size",
+  "autostart:default",
+  "deep-link:default",
+  "core:window:allow-center",
+  "notification:default"
+ ]
+}
