@@ -44,14 +44,20 @@ fn ensure_dirs() {
     let _ = std::fs::create_dir_all(mounts_dir());
 }
 fn rclone() -> PathBuf { data_dir().join("bin/rclone") }
-/// A new Mac has no rclone yet: put the copy that travels inside the app into the data folder (scripts expect it there).
-fn ensure_rclone() {
-    let (dst, src) = (rclone(), res("bin/rclone"));
-    if dst.exists() || !src.exists() { return; }
-    if std::fs::copy(&src, &dst).is_ok() {
-        let _ = Command::new("chmod").arg("755").arg(&dst).status();
-        let _ = Command::new("xattr").args(["-d", "com.apple.quarantine"]).arg(&dst).output();
-    }
+/// The scripts run rclone from the data folder: put the copy that travels inside the app there, on a new Mac and again
+/// whenever an update of the app brings another one.
+fn ensure_rclone() { install_copy(&res("bin/rclone"), &rclone()); }
+/// Copy a program unless the same one is already there. Always through a new file and a rename: running drives keep
+/// the old one.
+fn install_copy(src: &std::path::Path, dst: &std::path::Path) {
+    let Ok(new) = std::fs::read(src) else { return };
+    if std::fs::metadata(dst).is_ok_and(|m| m.len() == new.len() as u64) && std::fs::read(dst).is_ok_and(|old| old == new) { return; }
+    let tmp = dst.with_extension("new");
+    let _ = std::fs::remove_file(&tmp);
+    if std::fs::copy(src, &tmp).is_err() { let _ = std::fs::remove_file(&tmp); return; }
+    let _ = Command::new("chmod").arg("755").arg(&tmp).status();
+    let _ = Command::new("xattr").args(["-d", "com.apple.quarantine"]).arg(&tmp).output();
+    let _ = std::fs::rename(&tmp, dst);
 }
 /// macOS runs a freshly downloaded app from a hidden read-only copy until it is moved with Finder. From there the
 /// Finder menu cannot be registered and nothing would survive a restart, so ask for the move and stop.
@@ -70,7 +76,17 @@ fn write_json(p: &PathBuf, v: &Value) -> Result<(), String> {
     let _ = std::fs::create_dir_all(data_dir().join("config"));
     // what load_all() derives (service name, default caps) is never kept in mounts.json
     let out = match v.as_array() { Some(a) if *p == mounts_file() => json!(a.iter().map(conn::for_storage).collect::<Vec<_>>()), _ => v.clone() };
-    std::fs::write(p, serde_json::to_string_pretty(&out).unwrap()).map_err(|e| e.to_string())
+    // written next to the file and moved over it: a reader (another thread, the Finder menu) never sees a half-written
+    // list, and a crash in the middle leaves the old file whole. The new file has the old one's mode from the start (oauth.json is 600).
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = p.with_extension(format!("tmp{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mode = std::fs::metadata(p).map(|m| m.permissions().mode() & 0o777).unwrap_or(0o666);
+    let done = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, serde_json::to_string_pretty(&out).unwrap().as_bytes()))
+        .and_then(|_| std::fs::rename(&tmp, p));
+    if done.is_err() { let _ = std::fs::remove_file(&tmp); }
+    done.map_err(|e| e.to_string())
 }
 /// A name that is safe as a folder or volume name ("/" and ":" are not allowed).
 fn safe_name(s: &str) -> String { s.chars().map(|c| if c == '/' || c == ':' { '-' } else { c }).collect() }
@@ -218,6 +234,24 @@ fn cache_meta(dir: &std::path::Path) -> (u64, i64) {
     }
     (dirty, newest)
 }
+/// Cached files that have NOT reached the drive yet, as paths inside the drive. Read here, not with `grep`: a grep that
+/// cannot run, or a change in how rclone spaces its JSON, would look like "nothing is waiting" and let the cache be deleted.
+/// A file that cannot be read as JSON but says it is waiting counts as waiting.
+fn dirty_files(dir: &std::path::Path) -> Vec<String> {
+    let meta = dir.join("vfsMeta");
+    let (mut out, mut todo) = (vec![], vec![meta.clone()]);
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { todo.push(p); continue; }
+            let Ok(t) = std::fs::read_to_string(&p) else { continue };
+            let waiting = match serde_json::from_str::<Value>(&t) { Ok(v) => v["Dirty"] == true, Err(_) => t.replace(' ', "").contains("\"Dirty\":true") };
+            if waiting { out.push(p.strip_prefix(&meta).unwrap_or(&p).to_string_lossy().to_string()); }
+        }
+    }
+    out.sort();
+    out
+}
 static CACHE_INFO: Mutex<Option<HashMap<String, (Instant, (u64, u64, i64))>>> = Mutex::new(None);
 /// (bytes on disk, files not uploaded yet, last use of an uploaded file). Looked up at most every 30 s per drive.
 fn cache_info(id: &str) -> (u64, u64, i64) {
@@ -275,12 +309,12 @@ fn clear_cache_now(id: &str) -> Result<u64, String> {
 // ---------- status ----------
 fn snapshot() -> Value {
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    let (mut ms, mut transfers, mut queued) = (vec![], vec![], vec![]);
+    let (mut ms, mut transfers, mut queued, mut finished) = (vec![], vec![], vec![], vec![]);
     let (mut t_up, mut t_q, mut t_err) = (0u64, 0u64, 0u64);
     for m in load_all() {
         let (id, name, dir) = (m["id"].as_str().unwrap_or(""), m["name"].as_str().unwrap_or(""), m["dir"].as_str().unwrap_or(""));
         let port = m["rc_port"].as_u64().unwrap_or(0);
-        let mounted = table.contains(&format!(" on {dir} "));
+        let mounted = in_mount_table(&table, dir);
         let sup = supervisor_running(id);
         if !mounted { rc_state_clear(id); }
         let (vfs, fresh) = if mounted { vfs_stats_sticky(id, port, sup) } else { (None, false) };
@@ -291,9 +325,15 @@ fn snapshot() -> Value {
             last_error = cs["lastError"].as_str().unwrap_or("").to_string();
             for t in cs["transferring"].as_array().cloned().unwrap_or_default() {
                 let d = if t["dstFs"].is_string() { "up" } else { "down" };
+                SHOWN.lock().unwrap().get_or_insert_with(HashSet::new).insert(format!("{id}|{}", t["name"].as_str().unwrap_or("")));
                 transfers.push(json!({"mountId": id, "mount": name, "name": t["name"], "pct": t["percentage"], "speed": t["speedAvg"],
                                       "eta": t["eta"], "size": t["size"], "bytes": t["bytes"], "dir": d}));
             }
+        }
+        if mounted && fresh { record_deletions(id, name, dir); }
+        // after core/stats: whatever stopped moving since then is in this list
+        if let Some(ct) = if mounted && fresh { rc(port, "core/transferred") } else { None } {
+            finished.extend(record_finished(id, name, ct["transferred"].as_array().map(Vec::as_slice).unwrap_or(&[])));
         }
         if let Some(vq) = if mounted && fresh && (q + up) > 0 { rc(port, "vfs/queue") } else { None } {
             let block = app_settings()["blockJunk"].as_bool().unwrap_or(true);
@@ -324,21 +364,113 @@ fn snapshot() -> Value {
         ms.push(json!({"id": id, "name": name, "provider": m["provider"], "caps": m["caps"], "service": m["service"], "dir": dir, "status": status,
                        "uploading": up, "queued": q, "errored": err, "cacheBytes": bytes, "cacheWaiting": c_dirty, "cacheFreesAt": frees, "lastError": last_error}));
     }
-    json!({"junkBlocked": JUNK_BLOCKED.load(std::sync::atomic::Ordering::Relaxed), "vpn": vpn_active(), "mounts": ms, "transfers": transfers, "queued": queued, "totals": {"uploading": t_up, "queued": t_q, "errored": t_err}})
+    json!({"junkBlocked": JUNK_BLOCKED.load(std::sync::atomic::Ordering::Relaxed), "vpn": vpn_active(), "mounts": ms, "transfers": transfers, "finished": finished, "queued": queued, "totals": {"uploading": t_up, "queued": t_q, "errored": t_err}})
 }
 
 // ---------- history ----------
 fn history_file() -> PathBuf { data_dir().join("config/history.jsonl") }
-fn append_history(t: &Value) {
+fn append_history(e: &Value) {
     use std::io::Write;
-    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let e = json!({"ts": ts, "mountId": t["mountId"], "mount": t["mount"], "name": t["name"], "size": t["size"], "dir": t["dir"]});
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(history_file()) { let _ = writeln!(f, "{e}"); }
+}
+fn now_secs() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) }
+
+// A drive's history comes from rclone's own list of finished transfers (core/transferred, the last 100), not from what
+// we happen to see moving: we look every 2 s and most saves are done sooner than that.
+static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None); // written already
+static SHOWN: Mutex<Option<HashSet<String>>> = Mutex::new(None); // seen moving, "id|name"
+
+/// The lines already in the history file, so that a restart of the app writes none twice. Lines without rclone's
+/// finishing time ("end", written by older versions) are known by the second they were written.
+fn seen_from(history: &str) -> HashSet<String> {
+    history.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|e| e["dir"] != "del").map(|e| {
+        let (id, name) = (e["mountId"].as_str().unwrap_or(""), e["name"].as_str().unwrap_or(""));
+        match e["end"].as_str() { Some(end) => format!("{id}|{name}|{end}"), None => format!("{id}|{name}|@{}", e["ts"]) }
+    }).collect()
+}
+// ---------- history: deletions ----------
+// rclone keeps no list of deletions. Ours notes each one in run/<id>.deleted (patches/rclone-new), we move them over.
+
+/// Files apps make and remove again while saving: nobody deleted anything.
+fn is_temp(path: &str) -> bool {
+    path.split('/').any(|n| n == "TemporaryItems" || n == ".TemporaryItems" || n.starts_with("(A Document Being Saved") || n.starts_with(".dat.nosync")
+        || n.starts_with("~$") || n.starts_with(".nfs.") || n.contains(".sb-") || n.ends_with(".tmp")
+        // Photoshop: "<name>_tmp1374619496"
+        || n.rsplit_once("_tmp").is_some_and(|(_, d)| d.len() >= 6 && d.bytes().all(|b| b.is_ascii_digit())))
+}
+/// The history lines for what was noted. A deleted folder is one line with the number of files that were in it.
+/// `still_there` says whether something exists on the drive again: then it was replaced, not deleted.
+fn deletion_lines(id: &str, mount: &str, noted: &str, still_there: impl Fn(&str) -> bool) -> Vec<Value> {
+    let all: Vec<Value> = noted.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|e| e["name"].as_str().is_some_and(|n| !n.is_empty() && !is_temp(n) && !is_junk(n))).collect();
+    let name = |e: &Value| e["name"].as_str().unwrap_or("").to_string();
+    let folders: HashSet<String> = all.iter().filter(|e| e["dir"] == true).map(name).collect();
+    // the outermost deleted folder something was in, if any
+    let folder_of = |n: &str| n.match_indices('/').map(|(i, _)| &n[..i]).find(|p| folders.contains(*p)).map(String::from);
+    let mut inside: HashMap<String, (u64, u64)> = HashMap::new();
+    for e in &all {
+        let Some(f) = folder_of(&name(e)) else { continue };
+        let sum = inside.entry(f).or_default();
+        if e["dir"] != true { sum.0 += 1; sum.1 += e["size"].as_u64().unwrap_or(0); }
+    }
+    all.iter().filter(|e| folder_of(&name(e)).is_none() && !still_there(&name(e))).map(|e| {
+        let mut line = json!({"ts": e["ts"], "mountId": id, "mount": mount, "name": e["name"], "size": e["size"], "dir": "del"});
+        if e["dir"] == true {
+            let (files, size) = inside.get(&name(e)).copied().unwrap_or_default();
+            line["folder"] = json!(true); line["files"] = json!(files); line["size"] = json!(size);
+        }
+        line
+    }).collect()
+}
+fn deletion_files(id: &str) -> [PathBuf; 2] { [data_dir().join(format!("run/{id}.deleted")), data_dir().join(format!("run/{id}.deleted-reading"))] }
+/// Move what was noted into the history once nothing more has been deleted for a few seconds, so that a folder that is
+/// being deleted arrives whole.
+fn record_deletions(id: &str, mount: &str, dir: &str) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap();
+    let [noted, taken] = deletion_files(id);
+    if !taken.exists() {
+        let quiet = std::fs::metadata(&noted).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e >= Duration::from_secs(5));
+        if !quiet || std::fs::rename(&noted, &taken).is_err() { return; }
+    }
+    let text = std::fs::read_to_string(&taken).unwrap_or_default();
+    for e in deletion_lines(id, mount, &text, |n| PathBuf::from(dir).join(n).symlink_metadata().is_ok()) { append_history(&e); }
+    let _ = std::fs::remove_file(&taken);
+}
+
+/// Which of one drive's finished transfers are new history lines, oldest first.
+fn newly_finished(id: &str, mount: &str, done: &[Value], shown: &HashSet<String>, seen: &mut HashSet<String>) -> Vec<Value> {
+    let mut out = vec![];
+    for t in done {
+        let (name, end) = (t["name"].as_str().unwrap_or(""), t["completed_at"].as_str().unwrap_or(""));
+        let Some(ts) = parse_rfc3339(end) else { continue };
+        let failed = t["error"].as_str().is_some_and(|e| !e.is_empty());
+        let other = t["checked"] == true || t["what"].as_str().is_some_and(|w| w != "transferring");
+        if name.is_empty() || is_junk(name) || failed || other { continue; }
+        let up = t["dstFs"].is_string();
+        // a look at the start of a file (Finder drawing its icon) is not a download, unless it took long enough to be seen
+        if !up && t["bytes"].as_u64() < t["size"].as_u64() && !shown.contains(&format!("{id}|{name}")) { continue; }
+        let written_before = (0..=5).any(|d| seen.contains(&format!("{id}|{name}|@{}", ts + d)));
+        if written_before || !seen.insert(format!("{id}|{name}|{end}")) { continue; }
+        out.push(json!({"ts": ts, "end": end, "mountId": id, "mount": mount, "name": name, "size": t["size"], "dir": if up { "up" } else { "down" }}));
+    }
+    out.sort_by_key(|e| (e["ts"].as_i64(), e["end"].as_str().map(String::from)));
+    out
+}
+/// Write what is new to the history and hand it back for the "done" rows.
+fn record_finished(id: &str, mount: &str, done: &[Value]) -> Vec<Value> {
+    let mut seen = SEEN.lock().unwrap();
+    let seen = seen.get_or_insert_with(|| seen_from(&std::fs::read_to_string(history_file()).unwrap_or_default()));
+    let shown = SHOWN.lock().unwrap();
+    let new = newly_finished(id, mount, done, shown.as_ref().unwrap_or(&HashSet::new()), seen);
+    for e in &new { append_history(e); }
+    new
 }
 #[tauri::command]
 fn get_history(limit: usize) -> Value {
     let txt = std::fs::read_to_string(history_file()).unwrap_or_default();
     let mut v: Vec<Value> = txt.lines().rev().take(limit.max(1)).filter_map(|l| serde_json::from_str(l).ok()).collect();
+    v.sort_by_key(|e| std::cmp::Reverse(e["ts"].as_i64()));
     let mounts = load_all();
     for e in v.iter_mut() {
         let m = mounts.iter().find(|m| m["id"] == e["mountId"]);
@@ -350,7 +482,7 @@ fn get_history(limit: usize) -> Value {
 #[tauri::command]
 fn reveal(mount_dir: String, name: String) -> Result<String, String> {
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    if !table.contains(&format!(" on {mount_dir} ")) { return Err("This drive is disconnected. Connect it to open the file.".into()); }
+    if !in_mount_table(&table, &mount_dir) { return Err("This drive is disconnected. Connect it to open the file.".into()); }
     let full = PathBuf::from(&mount_dir).join(&name);
     if full.exists() { let _ = Command::new("open").arg("-R").arg(&full).spawn(); return Ok("file".into()); }
     let mut p = full.parent().map(|p| p.to_path_buf());
@@ -358,23 +490,23 @@ fn reveal(mount_dir: String, name: String) -> Result<String, String> {
     Err("Location not found".into())
 }
 #[tauri::command]
-fn clear_history() -> Result<(), String> { std::fs::write(history_file(), b"").map_err(|e| e.to_string()) }
+fn clear_history() -> Result<(), String> {
+    for m in load_all() {
+        let _ = rc(m["rc_port"].as_u64().unwrap_or(0), "core/stats-reset"); // or a restart would bring them back
+        for f in deletion_files(m["id"].as_str().unwrap_or("")) { let _ = std::fs::remove_file(f); }
+    }
+    std::fs::write(history_file(), b"").map_err(|e| e.to_string())
+}
 
 // finished transfers stay visible at 100% for a few seconds
-static RECENT: Mutex<Option<(HashMap<String, Value>, Vec<(Instant, Value)>)>> = Mutex::new(None);
+static RECENT: Mutex<Vec<(Instant, Value)>> = Mutex::new(Vec::new());
 fn with_recent(mut s: Value) -> Value {
-    let mut g = RECENT.lock().unwrap();
-    let (prev, recent) = g.get_or_insert_with(|| (HashMap::new(), vec![]));
-    let now: HashMap<String, Value> = s["transfers"].as_array().cloned().unwrap_or_default().into_iter()
-        .map(|t| (format!("{}|{}", t["mount"], t["name"]), t)).collect();
-    for (k, t) in prev.iter() {
-        if !now.contains_key(k) {
-            let mut d = t.clone(); d["pct"] = json!(100); d["done"] = json!(true); d["eta"] = Value::Null;
-            append_history(&d);
-            recent.push((Instant::now(), d));
-        }
+    let mut recent = RECENT.lock().unwrap();
+    // (what finished while the app was closed goes into the history only, not up as "just done")
+    for t in s["finished"].as_array().cloned().unwrap_or_default().into_iter().filter(|t| now_secs() - t["ts"].as_i64().unwrap_or(0) < 10) {
+        let mut d = t; d["pct"] = json!(100); d["done"] = json!(true);
+        recent.push((Instant::now(), d));
     }
-    *prev = now;
     recent.retain(|(t, _)| t.elapsed() < Duration::from_secs(4));
     s["recent"] = json!(recent.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>());
     s["keepOnQuit"] = json!(keep_mounts_on_quit());
@@ -425,7 +557,7 @@ fn start_mount(id: &str, m: &Value) -> Result<(), String> {
         let old = PathBuf::from(m["dir"].as_str().unwrap_or(""));
         let name = safe_name(m["name"].as_str().unwrap_or("Mount"));
         let new = old.with_file_name(&name);
-        let mounted = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!(" on {} ", old.display()))).unwrap_or(true);
+        let mounted = Command::new("mount").output().map(|o| in_mount_table(&String::from_utf8_lossy(&o.stdout), &old.to_string_lossy())).unwrap_or(true);
         let empty = std::fs::read_dir(&old).map(|mut d| d.next().is_none()).unwrap_or(false);
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o755)); // mount-point lock blocks rename
@@ -469,14 +601,12 @@ fn remove_check_inner(id: &str) -> Result<Value, String> {
     let m = find(id).ok_or("Unknown drive")?;
     let dir = m["dir"].as_str().unwrap_or("").to_string();
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    let mounted = table.contains(&format!(" on {dir} "));
+    let mounted = in_mount_table(&table, &dir);
     let running = supervisor_running(id);
     let (mut up, mut q) = (0u64, 0u64);
     if mounted { if let Some(v) = rc(m["rc_port"].as_u64().unwrap_or(0), "vfs/stats") { up = v["diskCache"]["uploadsInProgress"].as_u64().unwrap_or(0); q = v["diskCache"]["uploadsQueued"].as_u64().unwrap_or(0); } }
     // files never uploaded (dirty) in the local cache
-    let meta = data_dir().join(format!("cache/{id}/vfsMeta"));
-    let dirty: Vec<String> = Command::new("grep").args(["-rl", "\"Dirty\": true", &meta.to_string_lossy()]).output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.replace(&format!("{}/", meta.to_string_lossy()), "")).collect()).unwrap_or_default();
+    let dirty = dirty_files(&data_dir().join(format!("cache/{id}")));
     // files written into the folder while it was NOT mounted (exist only on this Mac)
     let orphans = if mounted { 0 } else { std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0) };
     let cache_bytes = Command::new("du").args(["-sk", &data_dir().join(format!("cache/{id}")).to_string_lossy()]).output()
@@ -510,6 +640,7 @@ fn remove_mount(id: String, confirm: String) -> Result<(), String> {
     let _ = std::fs::remove_dir(&dir);
     // 3) delete the LOCAL cache (only reached when nothing is pending upload)
     let _ = std::fs::remove_dir_all(data_dir().join(format!("cache/{id}")));
+    for f in deletion_files(&id) { let _ = std::fs::remove_file(f); } // a later drive may get the same id
     // 4) remove the saved login unless another mount still uses it (local config only — not the Google account)
     if let Some(r) = m["remote"].as_str() { if r.starts_with("jm-") && !all.iter().any(|x| x["remote"] == r) { conn::forget_remote(r); } }
     Ok(())
@@ -671,7 +802,7 @@ fn connect_and_open(id: String) -> Result<(), String> {
     thread::spawn(move || {
         for _ in 0..90 {
             let t = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-            if t.contains(&format!(" on {dir} ")) { let _ = Command::new("open").arg(&dir).spawn(); return; }
+            if in_mount_table(&t, &dir) { let _ = Command::new("open").arg(&dir).spawn(); return; }
             thread::sleep(Duration::from_secs(1));
         }
     });
@@ -851,8 +982,16 @@ fn handle_url(app: &AppHandle, url: &str) {
 fn notify_always(title: &str, msg: &str) { send_note(title, msg); }
 
 fn pct(v: &str) -> String { v.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+/// Is `dir` a mount point in the output of `mount`? The whole path must match: " on /…/Drive " is also how the line of
+/// "/…/Drive 2 (nfs, …)" starts, so a plain search calls "Drive" connected while only "Drive 2" is.
+fn in_mount_table(table: &str, dir: &str) -> bool {
+    if dir.is_empty() { return false; }
+    let want = format!(" on {dir}");
+    // a line is "<source> on <folder> (<options>)"; the options never hold " (", a folder name may
+    table.lines().any(|l| l.rfind(" (").map_or(l, |i| &l[..i]).ends_with(&want))
+}
 fn is_mounted(dir: &str) -> bool {
-    Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!(" on {dir} "))).unwrap_or(false)
+    Command::new("mount").output().map(|o| in_mount_table(&String::from_utf8_lossy(&o.stdout), dir)).unwrap_or(false)
 }
 /// Content of a J-MOUNT shortcut (.inetloc): a jmount://open link by mount ID + path inside the drive.
 /// Unlike a Finder alias it stores nothing about the volume, so opening it while the drive is off cannot hang Finder.
@@ -891,12 +1030,26 @@ fn make_shortcut(path: &str) -> Result<String, String> {
     let _ = Command::new("open").arg("-R").arg(&file).spawn();
     Ok(name)
 }
+/// The folder a shortcut opens: always inside the drive. None for "..". A leading "/" is dropped: joining an absolute
+/// path would replace the drive's folder, and any page or file can send a jmount://open link.
+fn shortcut_target(dir: &str, rel: &str) -> Option<PathBuf> {
+    let rel = rel.trim_start_matches('/');
+    if dir.is_empty() || rel.split('/').any(|p| p == "..") { return None; }
+    Some(if rel.is_empty() { PathBuf::from(dir) } else { PathBuf::from(dir).join(rel) })
+}
+/// A folder that `open` shows in Finder and never runs: not a file, not a bundle (an app, installer, Automator workflow …
+/// has a Contents folder or one of these endings). `open -a Finder` does not help: it starts an app too.
+fn opens_as_folder(p: &std::path::Path) -> bool {
+    const RUNS: [&str; 12] = ["app", "pkg", "mpkg", "workflow", "action", "prefpane", "saver", "bundle", "plugin", "appex", "xpc", "kext"];
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    p.is_dir() && !p.join("Contents").is_dir() && !RUNS.contains(&ext.as_str())
+}
 /// A J-MOUNT shortcut was opened: show the folder, or offer to connect the drive first when it is off.
 fn open_shortcut(id: &str, rel: &str) {
     let Some(m) = find(id) else { notify_always("J-MOUNT", "This shortcut points to a drive that is no longer in J-MOUNT."); return };
     let dir = m["dir"].as_str().unwrap_or("").to_string();
     let name = m["name"].as_str().unwrap_or(id).to_string();
-    if dir.is_empty() || rel.split('/').any(|p| p == "..") { return; }
+    let Some(target) = shortcut_target(&dir, rel) else { return };
     if !is_mounted(&dir) {
         let msg = format!("“{name}” is not connected.\n\nConnect it and open this folder?");
         let yes = Command::new("osascript").args(["-e", "on run a", "-e", "display dialog (item 1 of a) with title \"J-MOUNT\" buttons {\"Cancel\", \"Connect\"} default button 2 cancel button 1", "-e", "end run", &msg])
@@ -908,9 +1061,14 @@ fn open_shortcut(id: &str, rel: &str) {
         for _ in 0..90 { if is_mounted(&dir) { up = true; break; } thread::sleep(Duration::from_secs(1)); }
         if !up { notify_always("J-MOUNT", &format!("Could not connect “{name}”.")); return; }
     }
-    let target = if rel.is_empty() { PathBuf::from(&dir) } else { PathBuf::from(&dir).join(rel) };
-    if target.exists() { let _ = Command::new("open").arg(&target).spawn(); }
-    else { let _ = Command::new("open").arg(&dir).spawn(); notify_always("J-MOUNT", &format!("“{rel}” was not found in {name} (moved or renamed?).")); }
+    // a link (made by anyone on a shared drive) must not lead out of the drive either
+    let inside = match (target.canonicalize(), PathBuf::from(&dir).canonicalize()) { (Ok(t), Ok(d)) => t.starts_with(&d), _ => false };
+    if target.exists() && inside {
+        // `open` on a file or an app bundle runs it, and anyone with a shared drive can put one there:
+        // a plain folder opens, anything else is only shown, selected, in Finder
+        if opens_as_folder(&target) { let _ = Command::new("open").arg(&target).spawn(); }
+        else { let _ = Command::new("open").arg("-R").arg(&target).spawn(); }
+    } else { let _ = Command::new("open").arg(&dir).spawn(); notify_always("J-MOUNT", &format!("“{rel}” was not found in {name} (moved or renamed?).")); }
 }
 fn open_share(app: &AppHandle, path: &str) {
     // a folder that is not on a drive yet: "Share" starts with getting it there
@@ -954,7 +1112,7 @@ fn volume_access() -> &'static str {
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
     for m in load_all() {
         let d = m["dir"].as_str().unwrap_or("");
-        if !d.is_empty() && table.contains(&format!(" on {d} ")) {
+        if in_mount_table(&table, d) {
             return match std::fs::read_dir(d) { Ok(_) => "ok", Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => "denied", Err(_) => "ok" };
         }
     }
@@ -1065,9 +1223,7 @@ fn check_setup(app: &AppHandle) {
 fn uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
     for m in load_all() {
         let id = m["id"].as_str().unwrap_or("").to_string();
-        let meta = data_dir().join(format!("cache/{id}/vfsMeta"));
-        let dirty = Command::new("grep").args(["-rl", "\"Dirty\": true", &meta.to_string_lossy()]).output().map(|o| !o.stdout.is_empty()).unwrap_or(false);
-        if dirty { return Err(format!("“{}” still has files waiting to upload. Let them finish first.", m["name"].as_str().unwrap_or(&id))); }
+        if !dirty_files(&data_dir().join(format!("cache/{id}"))).is_empty() { return Err(format!("“{}” still has files waiting to upload. Let them finish first.", m["name"].as_str().unwrap_or(&id))); }
     }
     for m in load_all() { if let Some(id) = m["id"].as_str() { want(id, false); let _ = std::fs::write(data_dir().join(format!("run/{id}.stop")), b""); } }
     for _ in 0..30 { if !load_all().iter().any(|m| supervisor_running(m["id"].as_str().unwrap_or(""))) { break; } thread::sleep(Duration::from_secs(1)); }
@@ -1309,6 +1465,64 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// What our rclone noted as deleted becomes history: a folder is one line, apps' temporary files and files that
+    /// were only replaced are left out.
+    #[test] fn deletions_become_history_lines() {
+        let l = |name: &str, size: u64, dir: bool| json!({"ts": 100, "name": name, "size": size, "dir": dir}).to_string();
+        let raw = [l("shoot/a.jpg", 5, false), l("shoot/sub/b.jpg", 7, false), l("shoot/sub", 0, true), l("shoot/.DS_Store", 6148, false), l("shoot", 0, true),
+            l("one.psd", 9, false), l("x/Jens2026_tmp1643643299", 0, false), l("x/.dat.nosync8BCC.gdn35E", 1, false), l("x/report.docx.sb-1a2b3c4d-XyZ", 1, false),
+            l("x/~$letter.docx", 1, false), l("x/.nfs.200f.1234", 1, false), l("x/TemporaryItems/y", 1, false), l("x/TemporaryItems", 0, true),
+            l("replaced.jpg", 3, false), l("notes_tmp.txt", 2, false), l("summer_tmp2", 2, false), "not a line".to_string()].join("\n");
+        let got = deletion_lines("m3", "Share", &raw, |n| n == "replaced.jpg");
+        assert_eq!(got.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["shoot", "one.psd", "notes_tmp.txt", "summer_tmp2"]);
+        assert_eq!((got[0]["folder"].as_bool(), got[0]["files"].as_u64(), got[0]["size"].as_u64()), (Some(true), Some(2), Some(12)));
+        assert_eq!((got[1]["folder"].as_bool(), got[1]["dir"].as_str(), got[1]["mount"].as_str(), got[1]["ts"].as_i64()), (None, Some("del"), Some("Share"), Some(100)));
+        // a deletion line must not count as "this transfer is written already"
+        assert!(seen_from(&got[1].to_string()).is_empty());
+    }
+    /// History comes from rclone's list of finished transfers: the app's look every 2 s misses anything quicker (saving
+    /// a picture onto a server in the local network took 91 ms and left no trace).
+    #[test] fn every_finished_transfer_gets_into_the_history_once() {
+        let at = |s: &str| format!("2026-12-13T14:{s}+09:00");
+        let up = |n: &str, t: &str| json!({"what": "transferring", "name": n, "size": 440053, "bytes": 440053, "checked": false, "error": "", "completed_at": at(t), "srcFs": ":local:/cache", "dstFs": "r:share"});
+        let down = |n: &str, bytes: u64, t: &str| json!({"what": "transferring", "name": n, "size": 900000, "bytes": bytes, "checked": false, "error": "", "completed_at": at(t), "srcFs": "r:share"});
+        let mut failed = up("a/failed.jpg", "31:50.1"); failed["error"] = json!("no space");
+        let mut checked = up("a/checked.jpg", "31:50.2"); checked["checked"] = json!(true);
+        let mut deleted = up("a/gone.jpg", "31:50.3"); deleted["what"] = json!("deleting");
+        let done = vec![down("a/whole.jpg", 900000, "31:49.6"), up("a/save.jpg", "28:59.768825"), down("a/peek.psd", 4096, "31:49.7"),
+            down("a/slow.jpg", 557056, "31:51.9"), down("a/.DS_Store", 900000, "31:52"), failed, checked, deleted];
+        let shown = HashSet::from(["m3|a/slow.jpg".to_string()]);
+        let mut seen = HashSet::new();
+        let names = |v: &[Value]| v.iter().map(|e| e["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let got = newly_finished("m3", "Share", &done, &shown, &mut seen);
+        assert_eq!(names(&got), ["a/save.jpg", "a/whole.jpg", "a/slow.jpg"], "in the order they finished; a peek at a file is no download");
+        assert_eq!((got[0]["dir"].as_str(), got[1]["dir"].as_str(), got[0]["mount"].as_str()), (Some("up"), Some("down"), Some("Share")));
+        assert_eq!(got[0]["ts"].as_i64(), parse_rfc3339(&at("28:59")), "the time it finished, not the time we looked");
+        assert!(newly_finished("m3", "Share", &done, &shown, &mut seen).is_empty(), "each only once");
+        assert_eq!(names(&newly_finished("m3", "Share", &[up("a/save.jpg", "40:00.5")], &shown, &mut seen)), ["a/save.jpg"], "saved again is a new line");
+        // after the app restarts, what is in the history file is not written a second time (old lines carry only "ts")
+        let file = format!("{}\n{}\n", got[0], json!({"mountId": "m3", "name": "a/whole.jpg", "ts": parse_rfc3339(&at("31:49")).unwrap() + 3}));
+        let mut seen = seen_from(&file);
+        assert_eq!(names(&newly_finished("m3", "Share", &done, &shown, &mut seen)), ["a/slow.jpg"]);
+    }
+    /// An update of the app brings a new rclone: it must replace the old copy, by renaming (writing into a running
+    /// program's file makes macOS kill it), and an unchanged one must be left alone.
+    #[test] fn a_changed_rclone_replaces_the_old_copy() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("jm-bin-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let (src, dst) = (dir.join("src"), dir.join("dst"));
+        std::fs::write(&src, b"one").unwrap(); install_copy(&src, &dst);
+        assert_eq!(std::fs::read(&dst).unwrap(), b"one");
+        assert_eq!(std::fs::metadata(&dst).unwrap().permissions().mode() & 0o777, 0o755);
+        let first = std::fs::metadata(&dst).unwrap().ino();
+        install_copy(&src, &dst);
+        assert_eq!(std::fs::metadata(&dst).unwrap().ino(), first, "unchanged: not copied again");
+        let running = std::fs::File::open(&dst).unwrap();
+        std::fs::write(&src, b"two").unwrap(); install_copy(&src, &dst);
+        assert_eq!(std::fs::read(&dst).unwrap(), b"two");
+        assert_eq!(std::io::read_to_string(running).unwrap(), "one", "the old file stays whole for whoever has it open");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     /// Clear cache for real, in a sandbox: HOME points at a temp folder, the "drive" is a local folder (no network, no
     /// Google Drive, none of the user's drives). Mounts over NFS like the app does.
     /// Run: JM_RCLONE=<path to rclone> cargo test e2e_clear_cache -- --ignored --nocapture
@@ -1404,6 +1618,53 @@ mod tests {
         std::fs::write(d.join("vfsMeta/a/one"), r#"{"ATime":"2026-12-12T21:52:58+09:00","Dirty":false}"#).unwrap();
         std::fs::write(d.join("vfsMeta/a/b/two"), r#"{"ATime":"2026-12-12T23:00:00+09:00","Dirty":true}"#).unwrap();
         assert_eq!(cache_meta(&d), (1, 1797079978));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn a_drive_is_not_mounted_because_a_longer_name_is() {
+        let t = "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\nlocalhost:/ on /Users/x/Mounts/Drive 2 (nfs, nodev, nosuid, mounted by x)\n\
+                 localhost:/ on /Users/x/Mounts/Photos (NAS) (nfs, nodev, nosuid, mounted by x)\nlocalhost:/ on /Users/x/Mounts/[Client] 写真 (nfs, nodev, nosuid, mounted by x)\n";
+        assert!(in_mount_table(t, "/Users/x/Mounts/Drive 2"));
+        assert!(!in_mount_table(t, "/Users/x/Mounts/Drive"), "\"Drive\" is off while \"Drive 2\" is on");
+        assert!(in_mount_table(t, "/Users/x/Mounts/Photos (NAS)") && !in_mount_table(t, "/Users/x/Mounts/Photos"));
+        assert!(in_mount_table(t, "/Users/x/Mounts/[Client] 写真"));
+        assert!(in_mount_table(t, "/") && !in_mount_table(t, "") && !in_mount_table(t, "/Users/x/Mounts") && !in_mount_table("", "/Users/x/Mounts/Drive"));
+    }
+    #[test] fn a_shortcut_never_leaves_its_drive() {
+        let d = "/Users/x/Mounts/Drive";
+        assert_eq!(shortcut_target(d, ""), Some(PathBuf::from(d)));
+        assert_eq!(shortcut_target(d, "2025/+2025-04-06 - 還暦"), Some(PathBuf::from("/Users/x/Mounts/Drive/2025/+2025-04-06 - 還暦")));
+        assert_eq!(shortcut_target(d, "/Applications/Calculator.app"), Some(PathBuf::from("/Users/x/Mounts/Drive/Applications/Calculator.app")), "an absolute path stays inside the drive");
+        assert_eq!(shortcut_target(d, "a/../../.."), None); assert_eq!(shortcut_target(d, "//../x"), None); assert_eq!(shortcut_target("", "a"), None);
+    }
+    #[test] fn a_shortcut_opens_only_plain_folders() {
+        let d = std::env::temp_dir().join(format!("jm-open-test-{}", std::process::id()));
+        for f in ["Shoot 2025.04", "Tool.app/Contents", "Odd/Contents", "Setup.PKG"] { std::fs::create_dir_all(d.join(f)).unwrap(); }
+        std::fs::write(d.join("run.command"), "").unwrap();
+        assert!(opens_as_folder(&d.join("Shoot 2025.04")));
+        for f in ["Tool.app", "Odd", "Setup.PKG", "run.command", "missing"] { assert!(!opens_as_folder(&d.join(f)), "{f} is only shown"); }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn waiting_files_are_found_without_grep() {
+        let d = std::env::temp_dir().join(format!("jm-dirty-test-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("vfsMeta/a/b")).unwrap();
+        std::fs::write(d.join("vfsMeta/a/done"), r#"{"ATime":"2026-12-12T21:52:58+09:00","Dirty":false}"#).unwrap();
+        std::fs::write(d.join("vfsMeta/a/b/compact"), r#"{"Dirty":true}"#).unwrap();
+        std::fs::write(d.join("vfsMeta/a/b/spaced"), "{\n\t\"Dirty\": true\n}").unwrap();
+        std::fs::write(d.join("vfsMeta/a/cut-off"), "{\n\t\"Dirty\": true,\n\t\"Size\": 1").unwrap();
+        assert_eq!(dirty_files(&d), ["a/b/compact", "a/b/spaced", "a/cut-off"]);
+        assert!(dirty_files(&d.join("nothing-here")).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn json_is_written_whole_and_keeps_its_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("jm-write-test-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("oauth.json");
+        write_json(&f, &json!({"a": 1})).unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_json(&f, &json!({"a": 2})).unwrap();
+        assert_eq!(read_json(&f).unwrap()["a"], 2);
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary file is left behind");
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]

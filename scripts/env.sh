@@ -43,6 +43,19 @@ method_label() { case "$1" in
 method_port()  { case "$1" in A) echo 5571;; B) echo 5572;; esac; }
 METHODS="A"   # user decision 2026-12-11: A (nfsmount) chosen — most native, stays connected in outages
 
+# Is this folder a mount point right now? The whole path must match, as plain text. `mount | grep " on $dir "` got two things
+# wrong: "Drive" counted as mounted while only "Drive 2" was, and a name with [ ] . * was read as a pattern (a drive called
+# "[Client] Files" was never seen as mounted, so the supervisor restarted it in a loop).
+is_mount_point() {
+  [ -n "${1:-}" ] || return 1
+  local want=" on $1" line
+  while IFS= read -r line; do
+    line="${line% (*}"   # "<source> on <folder> (<options>)": cut the options; a folder name may hold " (" too, the options never do
+    case "$line" in *"$want") return 0;; esac
+  done < <(mount)
+  return 1
+}
+
 # rclone control API (rc) password: random, local-only, readable only by this user. Without it any local program
 # could drive rclone (read/delete files). J-MOUNT and the scripts read it from config/rc.secret.
 RC_SECRET_FILE="$CONFIG_DIR/rc.secret"

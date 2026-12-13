@@ -491,6 +491,10 @@ fn run_job(j: &Job, tell: &dyn Fn(Value)) -> Value {
             let f = s["transfers"].as_u64().unwrap_or(0);
             tell(json!({"pct": if all > 0.0 { (done / all * 100.0).floor() } else { 0.0 }, "bytes": done, "totalBytes": all, "files": if many { json!(files + f) } else { s["transfers"].clone() },
                 "totalFiles": if many { json!(j.inc.len()) } else { s["totalTransfers"].clone() }, "speed": s["speed"], "eta": s["eta"], "errors": s["errors"], "current": cur, "dest": dest}));
+        }, &|file, size| {
+            // these uploads have their own rclone, so the drive's list of finished transfers never sees them
+            let name = if r.sub.is_empty() { file.to_string() } else { format!("{}/{file}", r.sub) };
+            crate::append_history(&json!({"ts": crate::now_secs(), "mountId": j.x.m["id"], "mount": j.x.m["name"], "name": name, "size": size, "dir": "up"}));
         })) {
             Ok((good, stats, err)) => { files += stats["transfers"].as_u64().unwrap_or(0); bytes += stats["bytes"].as_f64().unwrap_or(0.0); if !good { ok = false; error = error.or(err); } }
             Err(e) => { ok = false; error = error.or(Some(e)); }
@@ -504,7 +508,7 @@ fn run_job(j: &Job, tell: &dyn Fn(Value)) -> Value {
     json!({"ok": ok, "cancelled": cancelled, "error": error, "files": files, "bytes": bytes, "dest": dest, "alias": note, "transferMode": j.x.t["transferMode"]})
 }
 /// One rclone process from start to end: (went well, last numbers, what went wrong).
-fn run_rclone(args: &[String], tell: &dyn Fn(&Value)) -> Result<(bool, Value, Option<String>), String> {
+fn run_rclone(args: &[String], tell: &dyn Fn(&Value), copied: &dyn Fn(&str, &Value)) -> Result<(bool, Value, Option<String>), String> {
     let mut child = {
         let mut job = JOB.lock().unwrap();
         if CANCELLED.load(SeqCst) { return Err("Cancelled".into()); }
@@ -517,6 +521,7 @@ fn run_rclone(args: &[String], tell: &dyn Fn(&Value)) -> Result<(bool, Value, Op
             let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
             if v["level"] == "error" || v["level"] == "critical" { errs.push(v.clone()); }
             if v["stats"].is_object() { stats = v["stats"].clone(); tell(&stats); }
+            if v["msg"].as_str().is_some_and(|m| m.contains("Copied (")) { if let Some(n) = v["object"].as_str() { copied(n, &v["size"]); } }
         }
     }
     *JOB.lock().unwrap() = Some(0); // before wait(): a process that is not collected yet keeps its number, so cancel never hits a stranger
@@ -638,6 +643,8 @@ mod tests {
         let r = go(&id, None); assert_eq!((r["ok"].clone(), r["files"].as_u64()), (json!(true), Some(7)), "{r}");
         let got = tree(&drive.join("Sorted")); println!("sorted: {:?}", keys(&got));
         assert_eq!(keys(&got), ["2026-03-14/a.JPG", "2026-03-15/ガ.jpg", "Document/Notes.pdf", "No date/none.jpg", "R5/sub/b.jpg", "RAW/broken.cr3", "RAW/raw.ARW"]);
+        let history: Vec<String> = crate::get_history(100).as_array().unwrap().iter().filter(|e| e["mountId"] == "m9" && e["dir"] == "up").map(|e| names::nfc(e["name"].as_str().unwrap())).collect();
+        for k in keys(&got) { assert!(history.contains(&format!("Sorted/{k}")), "uploaded but not in the history: {k}: {history:?}"); }
         assert_eq!(got["2026-03-14/a.JPG"], std::fs::read(src.join("a.JPG")).unwrap()); assert!(home.join("Desktop/GDrive - Sorted.inetloc").exists());
         // 3) a selection goes to the same places, and only the selection
         std::fs::remove_dir_all(drive.join("Sorted")).unwrap();

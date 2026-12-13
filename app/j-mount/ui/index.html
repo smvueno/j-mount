@@ -86,17 +86,19 @@ function renderAct(){
     :failed?`<span class="n bad">${failed} file${failed===1?"":"s"} failed, retrying</span>`:`<span class="n q">Up to date</span>`)+`<span class="lnk">All activity ›</span>`;
   if(head!==lastA){lastA=head;$("ahead").innerHTML=head}
   const live=new Set();
-  for(const t of cur){const k=keyOf(t); live.add(k); let r=rows.get(k);
-    if(!r){const e=el("div","fl"); e.innerHTML=`<span class="i"></span><span class="n"></span><span class="v"></span>`;
-      e.children[1].textContent=String(t.name).split("/").pop(); e.children[1].title=t.name; $("alist").prepend(e); r={e}; rows.set(k,r)}
+  const add=(k,t)=>{const e=el("div","fl"); e.innerHTML=`<span class="i"></span><span class="n"></span><span class="v"></span>`;
+    e.children[1].textContent=String(t.name).split("/").pop(); e.children[1].title=t.name; $("alist").prepend(e); const r={e}; rows.set(k,r); return r};
+  const tick=(k,r)=>{r.e.className="fl fin"; r.e.children[0].textContent="✓"; r.e.children[2].textContent="100%";
+    r.t1=setTimeout(()=>{r.e.classList.add("out"); r.t2=setTimeout(()=>{r.e.remove();rows.delete(k);fitPanel()},FADE)},STAY)};
+  for(const t of cur){const k=keyOf(t); live.add(k); const r=rows.get(k)||add(k,t);
     if(r.t1){clearTimeout(r.t1);clearTimeout(r.t2);r.t1=r.t2=null;r.e.className="fl"}     // it is moving again (a retry)
     r.e.children[0].textContent=t.dir==="down"?"↓":"↑"; r.e.children[2].textContent=(t.pct||0)+"%"}
   const finished=new Set((state.recent||[]).map(t=>String(t.name)));
   for(const [k,r] of rows){ if(live.has(k)||r.t1) continue;
-    const gone=()=>{r.e.remove();rows.delete(k);fitPanel()};
-    if(!finished.has(r.e.children[1].title)){gone();continue}                              // stopped, not finished
-    r.e.className="fl fin"; r.e.children[0].textContent="✓"; r.e.children[2].textContent="100%";
-    r.t1=setTimeout(()=>{r.e.classList.add("out"); r.t2=setTimeout(gone,FADE)},STAY)}
+    if(!finished.has(r.e.children[1].title)){r.e.remove();rows.delete(k);fitPanel();continue}   // stopped, not finished
+    tick(k,r)}
+  // a small file is often done before we ever saw it moving: it gets its ✓ all the same
+  for(const t of state.recent||[]){const k=keyOf(t); if(!live.has(k)&&!rows.has(k)) tick(k,add(k,t))}
 }
 function render(s){ if(s) state=s; if(!state) return; renderDrives(); renderAct(); fitPanel(); }
 

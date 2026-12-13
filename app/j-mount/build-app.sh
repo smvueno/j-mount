@@ -22,9 +22,11 @@ mkdir -p "$RES/scripts"
 cp ../../scripts/env.sh ../../scripts/supervise.sh ../../scripts/filters.txt "$RES/scripts/"
 # licence texts travel with the binaries (rclone is inside the app)
 cp ../../LICENSE ../../THIRD-PARTY-NOTICES.md "$RES/"
-# rclone travels inside the app too; a new Mac gets it copied into its data folder at first start (ensure_rclone)
-# source: JM_RCLONE_SRC (path to the official rclone binary), else the data-folder copy
-mkdir -p "$RES/bin"; cp "${JM_RCLONE_SRC:-$HOME/Library/Application Support/j-mount/bin/rclone}" "$RES/bin/rclone"
+# rclone travels inside the app too; the app copies it into its data folder (ensure_rclone)
+# source: JM_RCLONE_SRC (path to an rclone binary), else our own build, made again when the patch or its script changed
+RC="${JM_RCLONE_SRC:-../../bin/rclone-jm}"
+if [ -z "${JM_RCLONE_SRC:-}" ] && { [ ! -x "$RC" ] || [ -n "$(find ../../patches ../../scripts/build-rclone.sh -newer "$RC")" ]; }; then ../../scripts/build-rclone.sh "$RC"; fi
+mkdir -p "$RES/bin"; cp "$RC" "$RES/bin/rclone"
 # the small program that reads capture dates and so on (also kept in the repo's bin/ for the debug build and the tests)
 mkdir -p ../../bin; swiftc -O -target arm64-apple-macos14.0 -suppress-warnings fileinfo/main.swift -o ../../bin/jm-fileinfo
 cp ../../bin/jm-fileinfo "$RES/bin/jm-fileinfo"; codesign --force -s "$SIGN_ID" "$RES/bin/jm-fileinfo"

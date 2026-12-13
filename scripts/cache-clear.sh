@@ -12,7 +12,7 @@ source "$(dirname "$0")/env.sh"
 m="${1:?usage: $0 A|B|<mount id>}"
 dir="$CACHE_DIR/$m"
 [ -d "$dir" ] || { echo "no cache for $m"; exit 0; }
-if mount | grep -q " on $(method_dir "$m") "; then echo "REFUSING: $m is mounted"; exit 1; fi
+if is_mount_point "$(method_dir "$m")"; then echo "REFUSING: $m is mounted"; exit 1; fi
 if [ -f "$RUN_DIR/$m.pid" ] && kill -0 "$(cat "$RUN_DIR/$m.pid")" 2>/dev/null; then
   echo "REFUSING: rclone for $m still running"; exit 1; fi
 dirty=$(grep -rl '"Dirty": *true' "$dir/vfsMeta" 2>/dev/null)

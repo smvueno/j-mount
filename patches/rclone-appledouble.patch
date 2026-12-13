@@ -1,0 +1,219 @@
+diff --git a/cmd/serve/nfs/filesystem.go b/cmd/serve/nfs/filesystem.go
+index 2ee8eca..4c48bc1 100644
+--- a/cmd/serve/nfs/filesystem.go
++++ b/cmd/serve/nfs/filesystem.go
+@@ -45,7 +45,55 @@ func setSys(fi os.FileInfo) {
+ // FS is our wrapper around the VFS to properly support billy.Filesystem interface
+ type FS struct {
+ 	vfs  *vfs.VFS
+-	root string // absolute path within the VFS this FS is rooted at; empty means VFS root
++	ad   *appleDoubles // "._" files, kept on this Mac
++	root string        // absolute path within the VFS this FS is rooted at; empty means VFS root
++}
++
++// newFS returns the FS for the whole VFS
++func newFS(v *vfs.VFS) *FS {
++	return &FS{vfs: v, ad: newAppleDoubles()}
++}
++
++// A "._" file that is already on the drive is an ordinary file. Only new ones are
++// kept on this Mac, so below the VFS is always asked first.
++
++// onDrive reports whether the VFS has p
++func (f *FS) onDrive(p string) bool {
++	_, err := f.vfs.Stat(p)
++	return err == nil
++}
++
++// isLocal reports whether p is a "._" file that only this Mac has
++func (f *FS) isLocal(p string) bool {
++	return isAppleDouble(p) && !f.onDrive(p) && f.ad.has(adKey(p))
++}
++
++// stat is Stat and Lstat on a full path
++func (f *FS) stat(p string) (os.FileInfo, error) {
++	fi, err := f.vfs.Stat(p)
++	if err == nil {
++		setSys(fi)
++		return fi, nil
++	}
++	if err == vfs.ENOENT && isAppleDouble(p) {
++		if local := f.ad.stat(adKey(p), f.vfs.Opt.UID, f.vfs.Opt.GID); local != nil {
++			return local, nil
++		}
++	}
++	return nil, err
++}
++
++// open is OpenFile on a full path
++func (f *FS) open(p string, flag int, perm os.FileMode) (billy.File, error) {
++	if !isAppleDouble(p) || f.onDrive(p) {
++		return f.vfs.OpenFile(p, flag, perm)
++	}
++	if flag&os.O_CREATE != 0 {
++		if parent := path.Dir(adKey(p)); parent != "." && !f.onDrive(parent) {
++			return nil, vfs.ENOENT
++		}
++	}
++	return f.ad.open(adKey(p), flag)
+ }
+ 
+ // fullPath returns the absolute path within the VFS for name, which is
+@@ -60,7 +108,7 @@ func (f *FS) fullPath(name string) string {
+ // subFS returns a new *FS rooted at root within the VFS. root must already
+ // be a cleaned absolute path that the caller has validated as a directory.
+ func (f *FS) subFS(root string) *FS {
+-	return &FS{vfs: f.vfs, root: root}
++	return &FS{vfs: f.vfs, ad: f.ad, root: root}
+ }
+ 
+ // ReadDir implements read dir
+@@ -81,33 +129,28 @@ func (f *FS) ReadDir(p string) (dir []os.FileInfo, err error) {
+ func (f *FS) Create(filename string) (node billy.File, err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "")("%v, err=%v", &node, &err)
+-	return f.vfs.Create(filename)
++	return f.open(filename, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
+ }
+ 
+ // Open opens a file
+ func (f *FS) Open(filename string) (node billy.File, err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "")("%v, err=%v", &node, &err)
+-	return f.vfs.Open(filename)
++	return f.open(filename, os.O_RDONLY, 0)
+ }
+ 
+ // OpenFile opens a file
+ func (f *FS) OpenFile(filename string, flag int, perm os.FileMode) (node billy.File, err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "flag=0x%X, perm=%v", flag, perm)("%v, err=%v", &node, &err)
+-	return f.vfs.OpenFile(filename, flag, perm)
++	return f.open(filename, flag, perm)
+ }
+ 
+ // Stat gets the file stat
+ func (f *FS) Stat(filename string) (fi os.FileInfo, err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "")("fi=%v, err=%v", &fi, &err)
+-	fi, err = f.vfs.Stat(filename)
+-	if err != nil {
+-		return nil, err
+-	}
+-	setSys(fi)
+-	return fi, nil
++	return f.stat(filename)
+ }
+ 
+ // Rename renames a file
+@@ -115,14 +158,49 @@ func (f *FS) Rename(oldpath, newpath string) (err error) {
+ 	oldpath = f.fullPath(oldpath)
+ 	newpath = f.fullPath(newpath)
+ 	defer log.Trace(oldpath, "newpath=%q", newpath)("err=%v", &err)
+-	return f.vfs.Rename(oldpath, newpath)
++	from, to := adKey(oldpath), adKey(newpath)
++	if f.isLocal(oldpath) {
++		if !isAppleDouble(newpath) {
++			return errAppleDoubleRename
++		}
++		// the client is replacing newpath, so a copy of it on the drive has to go
++		if f.onDrive(newpath) {
++			if err = f.vfs.Remove(newpath); err != nil {
++				return err
++			}
++		}
++		f.ad.rename(from, to)
++		return nil
++	}
++	if err = f.vfs.Rename(oldpath, newpath); err == nil {
++		noteRename(from, to)
++		f.ad.remove(to)
++		f.ad.moveDir(from, to)
++	}
++	return err
+ }
+ 
+ // Remove deletes a file
+ func (f *FS) Remove(filename string) (err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "")("err=%v", &err)
+-	return f.vfs.Remove(filename)
++	if f.isLocal(filename) {
++		f.ad.remove(adKey(filename))
++		return nil
++	}
++	node, statErr := f.vfs.Stat(filename)
++	var gone deletion
++	if statErr == nil {
++		gone = deletionOf(filename, node)
++	}
++	if err = f.vfs.Remove(filename); err == nil {
++		if statErr == nil {
++			noteDeletion(gone)
++		}
++		f.ad.remove(adKey(filename))
++		f.ad.moveDir(adKey(filename), "")
++	}
++	return err
+ }
+ 
+ // Join joins path elements
+@@ -160,12 +238,7 @@ func (f *FS) MkdirAll(filename string, perm os.FileMode) (err error) {
+ func (f *FS) Lstat(filename string) (fi os.FileInfo, err error) {
+ 	filename = f.fullPath(filename)
+ 	defer log.Trace(filename, "")("fi=%v, err=%v", &fi, &err)
+-	fi, err = f.vfs.Stat(filename)
+-	if err != nil {
+-		return nil, err
+-	}
+-	setSys(fi)
+-	return fi, nil
++	return f.stat(filename)
+ }
+ 
+ // Symlink creates a link pointing to target
+@@ -186,6 +259,10 @@ func (f *FS) Readlink(link string) (result string, err error) {
+ func (f *FS) Chmod(name string, mode os.FileMode) (err error) {
+ 	name = f.fullPath(name)
+ 	defer log.Trace(name, "mode=%v", mode)("err=%v", &err)
++	if f.isLocal(name) {
++		f.ad.change(adKey(name), func(a *adFile) { a.mode = mode.Perm() })
++		return nil
++	}
+ 	err = f.vfs.Chmod(name, mode)
+ 	// Mask Chmod not implemented
+ 	if err == vfs.ENOSYS {
+@@ -204,6 +281,9 @@ func (f *FS) Lchown(name string, uid, gid int) (err error) {
+ func (f *FS) Chown(name string, uid, gid int) (err error) {
+ 	name = f.fullPath(name)
+ 	defer log.Trace(name, "uid=%d, gid=%d", uid, gid)("err=%v", &err)
++	if f.isLocal(name) {
++		return nil
++	}
+ 	err = f.vfs.Chown(name, uid, gid)
+ 	// Mask Chown not implemented
+ 	if err == vfs.ENOSYS {
+@@ -216,6 +296,10 @@ func (f *FS) Chown(name string, uid, gid int) (err error) {
+ func (f *FS) Chtimes(name string, atime time.Time, mtime time.Time) (err error) {
+ 	name = f.fullPath(name)
+ 	defer log.Trace(name, "atime=%v, mtime=%v", atime, mtime)("err=%v", &err)
++	if f.isLocal(name) {
++		f.ad.change(adKey(name), func(a *adFile) { a.mtime = mtime })
++		return nil
++	}
+ 	return f.vfs.Chtimes(name, atime, mtime)
+ }
+ 
+diff --git a/cmd/serve/nfs/handler.go b/cmd/serve/nfs/handler.go
+index 0b354d1..ed3bcf6 100644
+--- a/cmd/serve/nfs/handler.go
++++ b/cmd/serve/nfs/handler.go
+@@ -31,7 +31,7 @@ func NewHandler(ctx context.Context, vfs *vfs.VFS, opt *Options) (handler nfs.Ha
+ 	h := &Handler{
+ 		vfs:     vfs,
+ 		opt:     *opt,
+-		billyFS: &FS{vfs: vfs},
++		billyFS: newFS(vfs),
+ 	}
+ 	h.opt.HandleLimit = h.opt.Limit()
+ 	h.Cache, err = h.getCache()

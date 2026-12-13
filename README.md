@@ -149,9 +149,9 @@ You need an Apple Silicon Mac and:
 - Xcode (or the Command Line Tools) for `swiftc`, which builds the Finder extension and the file reader
 - Rust and Cargo
 - Node.js (the build runs `npx @tauri-apps/cli@2`)
-- the official **rclone** binary (download it from <https://rclone.org/downloads/>, macOS arm64) at
-  `~/Library/Application Support/j-mount/bin/rclone`, or anywhere you like and set `JM_RCLONE_SRC` to its path.
-  The build copies it into the app.
+- Go (`brew install go`). The build makes J-MOUNT's own rclone from the official source plus one small change,
+  see [docs/rclone-build.md](docs/rclone-build.md). To use a binary you already have instead, set `JM_RCLONE_SRC`
+  to its path (with an official rclone, apps cannot export to a drive).
 
 Then:
 

@@ -49,6 +49,7 @@ Failure even if it works: more visible chrome than today, or any change to how m
 | A Google Drive location shown in Finder | drive ("Add drive", "Drive settings", "Remove drive") |
 | Turning it on and off | connect / disconnect |
 | Files moving | activity ("Activity", "All activity"); past ones are "history" inside Activity |
+| Removed from a drive | "deleted" (history filter "Deleted", ✕; a folder is one row with its file count) |
 | Re-reading from Google | reload |
 | The `.inetloc` link | J-MOUNT shortcut. The Finder kind is always "Finder alias" |
 | Text read for a folder name at every upload | name part ("Session name", "Capture date") |
@@ -75,7 +76,8 @@ and may hang out below (the see-through window behind it grows, the panel does n
   place. With very many a search field appears and also finds drives that are off. No pagination. The list scrolls.
 - Activity is always at the bottom. One status row: "Up to date" or "Uploading N files · time left" on the left, "All
   activity" on the right. Under it the moving files, newest on top, growing to a few rows and then scrolling, and
-  shrinking as files leave. A finished file stays at 100% for a few seconds, then fades out.
+  shrinking as files leave. A finished file stays at 100% for a few seconds, then fades out, also one that was done
+  before it was ever seen moving.
 
 ## Menus
 A menu closes on a choice, a click elsewhere, Escape, or a second press of the button that opened it. Pressing another

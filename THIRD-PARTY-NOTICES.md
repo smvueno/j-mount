@@ -4,11 +4,15 @@ J-MOUNT is built on the work of others. This file lists what it contains or is b
 
 ## rclone (shipped inside the app)
 
-The J-MOUNT app contains an unmodified copy of the official `rclone` binary and runs it to do all the
-talking to your storage. J-MOUNT is not affiliated with or endorsed by the rclone project.
+The J-MOUNT app contains `rclone` and runs it to do all the talking to your storage. It is built from the
+official source of one release with two small changes of ours: macOS's `._` files stay on the Mac, and deletions are
+noted for the history
+(in [patches/](patches/rclone-appledouble.patch), explained in
+[docs/rclone-build.md](docs/rclone-build.md)). It is not an official rclone release, and J-MOUNT is not
+affiliated with or endorsed by the rclone project.
 Source and licence: https://github.com/rclone/rclone
 
-The rclone inside J-MOUNT stays under rclone's own MIT licence below. The Commons Clause in J-MOUNT's
+The rclone inside J-MOUNT, including our changes to it in patches/, stays under rclone's own MIT licence below. The Commons Clause in J-MOUNT's
 [LICENSE](LICENSE) covers J-MOUNT itself, not rclone.
 
 rclone is licensed under the MIT licence. Text taken from https://github.com/rclone/rclone/blob/master/COPYING:

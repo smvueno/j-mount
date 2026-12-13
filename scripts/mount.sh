@@ -10,7 +10,7 @@ source "$(dirname "$0")/env.sh"
 mkdir -p "$LOG_DIR" "$RUN_DIR"
 
 pidfile()   { echo "$RUN_DIR/$1.pid"; }
-is_mounted(){ mount | grep -q " on $(method_dir "$1") "; }
+is_mounted(){ is_mount_point "$(method_dir "$1")"; }
 
 up() {
   local m="$1" dir; dir="$(method_dir "$m")"

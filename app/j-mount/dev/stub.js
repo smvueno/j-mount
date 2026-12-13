@@ -11,6 +11,8 @@ const state={vpn:true,keepOnQuit:true,junkBlocked:3,totals:{uploading:2,queued:5
  recent:[{name:"2026/a/DSC04210.ARW",mount:"Photo Archive",dir:"up",done:true,size:47e6}],
  queued:[1,2,3,4,5].map(i=>({name:"2026/a/Q"+i+".ARW",mount:"Photo Archive",size:46e6}))};
 const hist=[];for(let i=0;i<60;i++)hist.push({ts:1797000000-i*4000,name:"2026/+2026-03-14 Kyoto/DSC0"+(4000+i)+".ARW",mount:"Photo Archive",mountDir:"/Users/x/Mounts/Photo Archive",dir:i%3?"up":"down",size:47e6-i*1e5});
+hist.unshift({ts:1797000500,name:"2026/+2026-03-14 Kyoto/Rejects",mount:"Photo Archive",mountDir:"/Users/x/Mounts/Photo Archive",dir:"del",folder:true,files:214,size:9.8e9},
+  {ts:1797000400,name:"2026/+2026-03-14 Kyoto/a very long file name from a camera card that goes on and on DSC04001.ARW",mount:"Photo Archive",mountDir:"/Users/x/Mounts/Photo Archive",dir:"del",size:47e6});
 const many=+new URLSearchParams(location.search).get('__many')||0;
 if(many){const st=['error','vpn','connecting'];for(let i=0;i<many;i++)mounts.push({id:'x'+i,name:['Client','Wedding','School','Archive'][i%4]+' '+i,dir:'/m/x'+i,status:i<3?st[i]:(i<many*0.4?'connected':'disconnected'),uploading:0,queued:0,cacheBytes:0,lastError:''})}
 if(new URLSearchParams(location.search).get('__idle')){state.transfers=[];state.queued=[];state.recent=[];state.totals={uploading:0,queued:0,errored:0}}
