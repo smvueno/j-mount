@@ -34,6 +34,8 @@ Prerequisites are in the README. The full build installs into `/Applications`:
 app/j-mount/build-app.sh
 ```
 
+To build without installing (your running J-MOUNT is left alone): `JM_NO_INSTALL=1 app/j-mount/build-app.sh`.
+
 ## Tests
 
 ```sh
@@ -42,8 +44,15 @@ cargo test
 ```
 
 Tests marked `e2e_` are ignored by default. They use a throwaway home folder and a local folder as a pretend
-drive, and need the real rclone and the file reader that `build-app.sh` builds into `bin/`. The comment above
-each one says how to run it.
+drive, and need the real rclone and the file reader that `build-app.sh` builds into `bin/` (from the repo folder, pass
+`JM_RCLONE="$PWD/bin/rclone-jm"`). The comment above each one says how to run it.
+
+The shell scripts have their own tests, each in a throwaway home folder:
+
+```sh
+bash scripts/tests/fence.sh
+bash scripts/tests/mounted.sh
+```
 
 ## Looking at the windows without the app
 

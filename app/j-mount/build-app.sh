@@ -32,6 +32,8 @@ mkdir -p ../../bin; swiftc -O -target arm64-apple-macos14.0 -suppress-warnings f
 cp ../../bin/jm-fileinfo "$RES/bin/jm-fileinfo"; codesign --force -s "$SIGN_ID" "$RES/bin/jm-fileinfo"
 codesign --force -s "$SIGN_ID" --entitlements finder/ext.entitlements "$EXT"
 codesign --force -s "$SIGN_ID" "$APP"
+# JM_NO_INSTALL=1: stop here, leaving the app in the build folder (the running J-MOUNT and /Applications are not touched)
+if [ -n "${JM_NO_INSTALL:-}" ]; then echo "built (not installed): app/j-mount/$APP"; exit 0; fi
 pkill -f "J-MOUNT.app/Contents/MacOS" || true; sleep 1
 rm -rf /Applications/J-MOUNT.app && cp -R "$APP" /Applications/
 pluginkit -a /Applications/J-MOUNT.app/Contents/PlugIns/JMountFinder.appex

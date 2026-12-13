@@ -9,6 +9,7 @@ COMMIT=90b51bb9bccc1df9ab0edb9524b30345315ab00b   # what TAG pointed at when the
 BUILD=jm2                      # raise when the patch changes; supervise.sh looks for "-jm"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$REPO/bin/rclone-jm}"
+case "$OUT" in /*) ;; *) OUT="$PWD/$OUT";; esac   # the build runs in a temporary folder: a relative path would end up there
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 git clone --quiet --depth 1 --branch "$TAG" -c advice.detachedHead=false https://github.com/rclone/rclone.git "$WORK/src"
 cd "$WORK/src"

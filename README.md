@@ -160,7 +160,9 @@ app/j-mount/build-app.sh
 ```
 
 This builds the app and the Finder extension, signs them, **installs the result into `/Applications`, quits any
-running J-MOUNT and opens the new one.** It signs with the code-signing certificate named in `SIGN_ID` if you
+running J-MOUNT and opens the new one.** To only build, run `JM_NO_INSTALL=1 app/j-mount/build-app.sh`: the app
+stays in `app/j-mount/src-tauri/target/release/bundle/macos/`. The first build downloads rclone's source from
+GitHub and the Rust and Node packages, so it needs the internet and takes a few minutes. It signs with the code-signing certificate named in `SIGN_ID` if you
 set it (for example `SIGN_ID="My Dev Cert" app/j-mount/build-app.sh`) and with an ad hoc signature otherwise. To make a zip for other Macs, run
 `app/j-mount/make-portable.sh` afterwards.
 
