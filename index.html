@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J-MOUNT: your cloud drives and servers in Finder</title>
+<meta name="description" content="A light menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows shares in Finder, built on rclone. No kernel extension. Free to use and share.">
+<link rel="icon" href="img/icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--acc:#2563eb;--ok:#22a06b;--warn:#d97706}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#2c2c2e;--fg:#f5f5f7;--mut:#98989d;--line:#3a3a3c;--acc:#3b82f6}}
+*{box-sizing:border-box;margin:0}
+body{font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:880px;margin:0 auto;padding:0 22px 56px}
+a{color:var(--acc)}
+.hero{text-align:center;padding:56px 0 28px}
+.hero img.icon{width:96px;height:96px;border-radius:22px}
+h1{font-size:44px;letter-spacing:.02em;margin:14px 0 6px}
+.lead{font-size:21px;color:var(--mut);max-width:620px;margin:0 auto}
+.btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:26px 0 8px}
+.btn{display:inline-block;padding:11px 24px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;font-weight:600}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:hover{filter:brightness(1.06)}
+.small{font-size:14px;color:var(--mut)}
+.shots{display:flex;gap:10px;justify-content:center;align-items:flex-start;flex-wrap:wrap;margin:22px 0}
+.shots img{max-width:100%;height:auto}
+.shots .a{width:300px}.shots .b{width:440px}
+h2{font-size:26px;margin:46px 0 14px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card h3{font-size:18px;margin-bottom:6px}
+.card p{color:var(--mut);font-size:15px}
+.note{border-left:4px solid var(--warn);background:var(--card);border-radius:10px;padding:14px 18px;margin-top:14px}
+.more{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+.more img{width:min(420px,100%);height:auto}
+footer{text-align:center;color:var(--mut);font-size:14px;margin-top:48px}
+</style></head><body><main>
+<section class="hero">
+  <img class="icon" src="img/icon.png" alt="J-MOUNT icon">
+  <h1>J-MOUNT</h1>
+  <p class="lead">Your cloud drives and servers in Finder. Light, no kernel extension, built on rclone.</p>
+  <div class="btns">
+    <a class="btn p" href="https://github.com/smvueno/j-mount/releases/latest">Download for Mac</a>
+    <a class="btn" href="https://github.com/smvueno/j-mount">Source on GitHub</a>
+  </div>
+  <p class="small">Free to use and share, not to sell (MIT with the Commons Clause). Apple Silicon, macOS 15 tested.</p>
+</section>
+
+<div class="shots">
+  <picture><source srcset="img/panel-dark.png" media="(prefers-color-scheme: dark)"><img class="a" src="img/panel.png" alt="The J-MOUNT menu-bar panel with four drives and two files moving"></picture>
+  <img class="b" src="img/add-drive.png" alt="The Add drive window: Google Drive, SFTP, FTP, WebDAV and Windows share">
+</div>
+
+<h2>Reasons to try it</h2>
+<div class="three">
+  <div class="card"><h3>Fast</h3><p>Folders are remembered and opened files stay close, so big, deep folders browse quickly. In my daily work it beats Finder's own server connections and Google's own Drive app. My experience, not a benchmark.</p></div>
+  <div class="card"><h3>Connects more</h3><p>SFTP, FTP with writing, WebDAV, Windows shares and Google Drive, all as normal Finder folders. Several of these Finder cannot do by itself.</p></div>
+  <div class="card"><h3>Your cache, your rules</h3><p>See how much each drive keeps on your Mac, set the limit and how long unused files stay, and clear it with one click.</p></div>
+  <div class="card"><h3>Light</h3><p>One small menu-bar app. It uses the NFS client that is already in macOS, so there is no kernel extension, no macFUSE and nothing else to install.</p></div>
+  <div class="card"><h3>Careful with your files</h3><p>Drives keep running if the app quits. The cache has a size limit. Clear cache refuses while anything is still waiting to upload.</p></div>
+  <div class="card"><h3>Safe sign-ins</h3><p>Saved sign-ins are encrypted and the key sits in your macOS Keychain. Secrets are never passed as program arguments.</p></div>
+</div>
+
+<h2>What it connects</h2>
+<p>Google Drive, SFTP, FTP, WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares (SMB). Right-click in Finder to copy a link, share with people on Google Drive, or upload a folder with a template that builds the folders for you. More kinds of storage and offline folders are on the roadmap, not built yet.</p>
+<div class="more">
+  <picture><source srcset="img/add-sftp-dark.png" media="(prefers-color-scheme: dark)"><img src="img/add-sftp.png" alt="The SFTP form"></picture>
+  <img src="img/upload-templates.png" alt="The upload templates window">
+</div>
+
+<h2>Work in progress, usable today</h2>
+<div class="note"><p>This is a first public preview. I use it every day, but it is young. Apple Silicon only. Tested on macOS 15 only. Not notarized, so macOS asks you once to allow it (Privacy &amp; Security, "Open Anyway"). No automatic update. Most of the code was written together with Claude, and I am glad if people who know better improve it.</p></div>
+
+<h2>Bring your own keys</h2>
+<p>There is no J-MOUNT server and no account. Google Drive needs your own Google OAuth client ID and secret; <a href="https://rclone.org/drive/#making-your-own-client-id">rclone's guide</a> shows how. Servers use your own account details. Nothing is sent anywhere except to the service you connect to.</p>
+
+<h2>Support the project</h2>
+<p>I made J-MOUNT mainly for myself and want to keep it open so everybody benefits. Claude costs me a lot every month. If it saves you some trouble, a coffee helps me keep working on it. No pressure; a bug report is a great gift too.</p>
+<div class="btns"><a class="btn p" href="https://paypal.me/smvueno">Buy me a coffee</a></div>
+
+<footer>
+  <p>By Jens Madsen, a photographer. <a href="https://github.com/smvueno/j-mount">Source</a> · <a href="https://github.com/smvueno/j-mount/issues">Report a bug</a></p>
+  <p style="margin-top:8px">J-MOUNT is not affiliated with or endorsed by the rclone project. Built with rclone and Tauri.</p>
+</footer>
+</main></body></html>
