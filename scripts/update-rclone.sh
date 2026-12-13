@@ -33,4 +33,4 @@ go test ./cmd/serve/nfs/ || stop "The tests (rclone's NFS tests and ours) fail o
 git diff HEAD > "$PATCH"      # HEAD is the new release; our own files are untracked, so they are not in here
 (cd "$NEWFILES" && find . -type f) | while read -r f; do cp "$f" "$NEWFILES/$f"; done
 sed -i '' -e "s/^TAG=.*/TAG=$NEW/" -e "s/^COMMIT=[0-9a-f]*/COMMIT=$(git rev-parse HEAD)/" "$BUILD"
-echo "Moved $OLD -> $NEW. Next: scripts/build-rclone.sh, the save tests (docs/safety-tests.md S21), build-app.sh, commit."
+echo "Moved $OLD -> $NEW. Next: scripts/build-rclone.sh, the save test (docs/rclone-build.md), build-app.sh, commit."

@@ -40,7 +40,15 @@ is one line, apps' temporary files and junk are left out, and so is anything tha
 2. `scripts/update-rclone.sh v1.77.0` puts our change on it (git merges around upstream edits), runs rclone's NFS
    tests and ours, and writes the new patch, `TAG` and `COMMIT` into the repo.
 3. If it cannot, it says where the work copy is. Fix it there, then `scripts/update-rclone.sh --finish v1.77.0 <dir>`.
-4. `scripts/build-rclone.sh`, the save tests (`docs/safety-tests.md` S21), `app/j-mount/build-app.sh`, commit.
+4. `scripts/build-rclone.sh`, the save test below, `app/j-mount/build-app.sh`, commit.
+
+### The save test (after every change to rclone)
+Expected: Save, Save As and Export (Save for Web), new and over an existing file, all work; the drive ends up with one
+file, byte for byte the same, and no `._` or temporary file; a folder that already holds old `._` files can be deleted;
+an upload still waiting while rclone is replaced arrives intact.
+How: connect a throwaway local folder as a drive through `scripts/supervise.sh`, export from Photoshop (or any app
+that saves through a temporary file) into a folder three levels deep, and list that folder. Then the same on a
+throwaway folder of a real cloud drive. Also try a Finder copy, a copy over an existing file, and open + Save.
 
 Edit our own files directly in `patches/rclone-new/`. To change lines in rclone's files, edit them in a work copy and
 run `--finish` on it. Raise `BUILD` in the build script when the change itself changes.
