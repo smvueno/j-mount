@@ -1,3 +1,32 @@
+# v0.1.1: security fix, saving from apps, full history
+
+**Please update.** v0.1.0 has a security hole: a web page could send a J-MOUNT shortcut link that made J-MOUNT
+open any app on your Mac. Quit J-MOUNT (your drives stay connected), replace the app with this one, start it.
+Switch each drive off and on once afterwards so it uses the new checks.
+
+## Security and safety
+
+- Shortcut links stay inside their drive and only ever open a plain folder. A file or an app on a drive is only
+  shown, selected, in Finder: nothing on a drive is started by a link.
+- "Is this drive connected?" matches the whole folder: a drive called "Drive" no longer counts as connected while only
+  "Drive 2" is, and names with `[ ]` or `.` are recognised (they could make J-MOUNT restart a drive over and over).
+- Before Remove and Uninstall, files still waiting to upload are found more reliably: a failed check no longer means
+  "nothing waiting".
+- Settings files are saved whole: a crash in the middle of a save cannot leave half a file.
+
+Thanks to parkuhr94, whose fork found the first three.
+
+## New
+
+- Saving and exporting from apps (Photoshop and others) straight onto a drive works. For this, the rclone inside
+  J-MOUNT is built with a small change of ours; see `docs/rclone-build.md`.
+- History lists every transfer, however quick, and files and folders deleted from a drive.
+
+## Not verified yet
+
+- A shortcut link opened in the real app after this change (the checks are covered by tests).
+- Export As from Photoshop onto a real drive (Save and Save for Web work).
+
 # v0.1.0: first public preview
 
 The first public version of J-MOUNT. It works and I use it every day, but it is young. Please read the limits.

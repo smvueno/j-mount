@@ -80,7 +80,7 @@ mostly for myself, and now I share it.
 
 > **Work in progress, usable today. I use it every day.**
 >
-> - It is a first public preview, version 0.1.0.
+> - It is an early public preview, version 0.1.1.
 > - Apple Silicon only. I have tested on macOS 15 (Sequoia) only. The app is set to need macOS 14 or newer, but I
 >   have not tried 14 or 26.
 > - It is not notarized by Apple, so macOS asks you once to allow it. See below.
