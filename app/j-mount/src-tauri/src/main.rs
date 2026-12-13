@@ -1153,11 +1153,16 @@ fn dock(app: &AppHandle, closing: Option<&str>) {
 }
 fn reveal_window(app: &AppHandle, win: &tauri::WebviewWindow) {
     dock(app, None);
-    // menu-bar apps aren't activated by macOS automatically: bring the app and this window to the front
-    #[cfg(target_os = "macos")]
-    let _ = app.show();
-    let _ = win.show(); let _ = win.set_always_on_top(true); let _ = win.set_focus();
-    let w2 = win.clone(); thread::spawn(move || { thread::sleep(Duration::from_millis(400)); let _ = w2.set_always_on_top(false); });
+    // menu-bar apps aren't activated by macOS automatically: bring the app and this window to the front. macOS needs a
+    // moment after the app entered the Dock, or the window opens behind everything (seen from Finder's menu, 2026-12-13).
+    let (a2, w2) = (app.clone(), win.clone());
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(150));
+        #[cfg(target_os = "macos")]
+        let _ = a2.show();
+        let _ = w2.show(); let _ = w2.set_always_on_top(true); let _ = w2.set_focus();
+        thread::sleep(Duration::from_millis(400)); let _ = w2.set_focus(); let _ = w2.set_always_on_top(false);
+    });
 }
 #[tauri::command] fn show_me(app: AppHandle, window: tauri::WebviewWindow) { reveal_window(&app, &window); }
 /// Quit from the popover. Setting "keepMountsOnQuit": on → drives stay connected (the supervisors run in their own
