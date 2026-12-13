@@ -14,6 +14,10 @@
 </p>
 
 <p align="center">
+  <a href="https://ko-fi.com/G7Z52CBZU3"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/panel.png" width="300" alt="The J-MOUNT menu-bar panel with four drives and two files moving">
   <img src="docs/screenshots/add-drive.png" width="440" alt="The Add drive window: Google Drive, SFTP, FTP, WebDAV and Windows share">
 </p>
@@ -180,8 +184,10 @@ every month, and that is what keeps the work going. If J-MOUNT saves you some tr
 working on it. No pressure at all. The app is free either way, and a bug report is a great gift too.
 
 <p align="center">
-  <a href="https://paypal.me/smvueno"><b>Buy me a coffee (PayPal)</b></a>
+  <a href="https://ko-fi.com/G7Z52CBZU3"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
 </p>
+
+<p align="center">Ko-fi takes cards and PayPal, once or monthly, and you need no account. <a href="https://paypal.me/smvueno">PayPal directly</a> works too.</p>
 
 ## Roadmap
 
