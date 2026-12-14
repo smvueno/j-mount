@@ -42,7 +42,7 @@
     <div class="f"><label>Folder on the server</label><div class="rt"><div class="inp"></div><small>Leave empty for your home folder.</small></div></div></div>
    <div class="bar" style="margin-top:14px"><button>Back</button><span style="flex:1"></span><button>Cancel</button><button class="p" id="b_go">Connect</button></div></div>
  </div></div></div></div>
-<div class="win" id="ff"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Studio NAS</div><div class="body"><div class="sidebar"><h6>Favorites</h6><div class="s"><span class="sq" style="background:#3b9cf0"></span>Applications</div><div class="s"><span class="sq"></span>Desktop</div><div class="s"><span class="sq"></span>Documents</div><h6>Locations</h6><div class="s"><span class="sq" style="background:#8e8e93"></span>Photo Archive</div><div class="s"><span class="sq" style="background:#8e8e93"></span>Office server</div><div class="s sel"><span class="sq" style="background:#8e8e93"></span>Studio NAS</div></div>
+<div class="win" id="ff"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Studio NAS</div><div class="body"><div class="sidebar"><h6>Favorites</h6><div class="s"><span class="sq" style="background:#3b9cf0"></span>Applications</div><div class="s"><span class="sq"></span>Desktop</div><div class="s"><span class="sq"></span>Documents</div><div class="s"><span class="sq" style="background:#3b9cf0"></span>jens</div><h6>Locations</h6><div class="s"><span class="sq" style="background:#8e8e93"></span>Photo Archive</div><div class="s"><span class="sq" style="background:#8e8e93"></span>Office server</div><div class="s sel"><span class="sq" style="background:#8e8e93"></span>Studio NAS</div></div>
  <div class="grid"></div></div></div>
 <div id="panelbox"></div>
 <div id="cap"><div id="c1"><b>1</b>Pick what to connect</div><div id="c2"><b>2</b>Fill in the details</div><div id="c3"><b>3</b>It shows up in Finder, ready to use</div></div>
@@ -71,7 +71,7 @@ function scene(t){
   const cr=`<span class="cr"></span>`, act=(a,b)=>t>=a&&t<b+300;
   $("f_name").innerHTML=typed("Studio NAS",t,2500,16)+(act(2400,3100)?cr:"");
   $("f_srv").innerHTML=typed(SERVER,t,3200,22)+(act(3150,3900)?cr:"");
-  $("f_usr").innerHTML=typed("photos",t,4000,14)+(act(3950,4450)?cr:"");
+  $("f_usr").innerHTML=typed("jens",t,4000,14)+(act(3950,4450)?cr:"");
   $("f_pw").innerHTML="•".repeat(Math.floor(clamp((t-4550)/1000*12,0,11)))+(act(4500,5000)?cr:"");
   ["f_name","f_srv","f_usr","f_pw"].forEach((id,i)=>$(id).classList.toggle("focus",[[2400,3150],[3150,3950],[3950,4500],[4500,5050]][i][0]<=t&&t<[[2400,3150],[3150,3950],[3950,4500],[4500,5050]][i][1]));
   const testing=t>=5560&&t<6600; const go=$("b_go");go.textContent=testing?"Testing…":"Connect";go.classList.toggle("hot",t>5450&&t<5700);go.classList.toggle("press",t>5560&&t<5700);go.disabled=testing;go.style.opacity=testing?.7:1;

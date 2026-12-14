@@ -25,7 +25,7 @@
 </style></head><body><div id="stage">
 <div class="win" id="w"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Your AI agent</div>
  <div id="msgs">
-  <div class="ub" id="ub"></div>
+  <div id="urow" style="align-self:flex-end;display:flex;gap:10px;align-items:flex-end;max-width:80%"><div class="ub" id="ub" style="max-width:none"></div><div class="av" style="background:linear-gradient(135deg,#3b82f6,#22a06b);font-size:11px;font-weight:700;letter-spacing:.02em">JM</div></div>
   <div class="ag" id="ag"><div class="av">✦</div><div style="flex:1;display:flex;flex-direction:column;gap:12px"><div class="card2" id="steps"></div><div class="ans" id="ans"></div></div></div>
  </div>
  <div id="inbox"><div id="inp"><span class="tx" id="tx"></span><span id="send">↑</span></div></div>
@@ -33,9 +33,9 @@
 <script src="../common.js"></script><script>
 window.META={w:900,h:620,dur:12000,poster:10300,gif:760,mp4s:1.25};
 const MSG="Connect my Studio NAS (192.168.1.20), then upload today's shoot to Client Delivery with my “Client delivery” template and send me a view-only link.";
-const ANS="Done. Studio NAS is connected and 214 photos are in Client Delivery / 2026 / Tanaka wedding. Here is your view-only link:";
+const ANS="Done, Jens. Studio NAS is connected and 214 photos are in Client Delivery / 2026 / Tanaka wedding. Here is your view-only link:";
 const STEPS=[
- {a:3200,b:3950,nm:"jmount_do  drive.add",dt:"Studio NAS · SFTP · 192.168.1.20 · user photos",extra:`<div class="ask">J-MOUNT asked you for the password. The AI never sees it.</div>`,extraAt:3450},
+ {a:3200,b:3950,nm:"jmount_do  drive.add",dt:"Studio NAS · SFTP · 192.168.1.20 · user jens",extra:`<div class="ask">J-MOUNT asked you for the password. The AI never sees it.</div>`,extraAt:3450},
  {a:4150,b:4750,nm:"jmount_do  drive.connect",dt:"Studio NAS is mounted in Finder"},
  {a:4950,b:7200,nm:"jmount_do  upload.start",dt:"Client Delivery · template “Client delivery”",prog:[5200,7000]},
  {a:7400,b:8000,nm:"jmount_do  link.get",dt:"View-only link made for Tanaka wedding"}];
@@ -46,7 +46,7 @@ function scene(t){
   const send=t>=2500;
   $("tx").innerHTML=send||t<400?`<span class="ph">Message your AI agent</span>`:typed(MSG,t,500,80)+`<span class="cr"></span>`;
   $("send").style.background=t>500&&t<2500?"var(--acc)":"#cfd0d6";
-  put($("ub"),O(t,2500,2800),0,(1-O(t,2500,2800))*14,1);
+  put($("urow"),O(t,2500,2800),0,(1-O(t,2500,2800))*14,1);
   put($("ag"),O(t,3000,3250),0,(1-O(t,3000,3250))*8,1);
   STEPS.forEach((s,i)=>{const r=$("s"+i);r.style.display=t<s.a?"none":"flex";r.style.opacity=O(t,s.a,s.a+250);
     $("i"+i).innerHTML=t>=s.b?`<div class="ok">✓</div>`:`<div class="spin" style="transform:rotate(${t*.45}deg)"></div>`;

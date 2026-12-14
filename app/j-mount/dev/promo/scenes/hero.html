@@ -10,7 +10,7 @@
 </style></head><body><div id="stage">
  <div class="win" id="fw"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Photo Archive</div>
   <div class="body"><div class="sidebar"><h6>Favorites</h6><div class="s"><span class="sq" style="background:#3b9cf0"></span>Applications</div><div class="s"><span class="sq"></span>Desktop</div><div class="s"><span class="sq"></span>Documents</div><div class="s"><span class="sq"></span>Downloads</div>
-   <h6>Locations</h6><div class="s sel"><span class="sq" style="background:#8e8e93"></span>Photo Archive</div><div class="s"><span class="sq" style="background:#8e8e93"></span>Office server</div></div>
+   <div class="s"><span class="sq" style="background:#3b9cf0"></span>jens</div><h6>Locations</h6><div class="s sel"><span class="sq" style="background:#8e8e93"></span>Photo Archive</div><div class="s"><span class="sq" style="background:#8e8e93"></span>Office server</div><div class="s" id="sw"><span class="sq" style="background:#8e8e93"></span>Weddings 2024</div></div>
    <div class="grid" id="grid"></div></div></div>
  <div id="mbwrap"></div>
  <div class="abs" id="panelbox"></div>
@@ -18,7 +18,7 @@
 <script src="../common.js"></script><script>
 window.META={w:1200,h:700,dur:10000,poster:4300,gif:800,mp4s:1.25};
 const D=META.dur, stage=$("stage");
-$("grid").innerHTML=["Clients","Weddings","2026","Landscapes","Raw cards","Exports","Portraits","Archive"].map(n=>`<div class="it"><i>${FOLDER}</i>${n}</div>`).join("");
+$("grid").innerHTML=["Clients","Weddings","2026","Landscapes","Raw cards","Exports","Portraits","Jens Madsen Photography"].map(n=>`<div class="it"><i>${FOLDER}</i>${n}</div>`).join("");
 $("mbwrap").innerHTML=menubarHTML("Finder",["File","Edit","View","Go","Window","Help"],"Mon 14 Dec&nbsp;&nbsp;10:42");
 $("panelbox").innerHTML=panelHTML([{id:"a",name:"Photo Archive"},{id:"b",name:"Office server"},{id:"c",name:"Weddings 2024"},{id:"d",name:"Backups"}]);
 const OPEN=1410, CLOSE=8060, icon=$("jmicon").getBoundingClientRect(), ix=icon.left+icon.width/2, iy=icon.top+icon.height/2;
@@ -32,6 +32,8 @@ function scene(t){
   drive("a",1,"3.2 GB cached");drive("b",1,"2.0 GB cached");drive("d",0,"");
   const k=E(t,3470,3720), conn=t>3720&&t<5100;
   drive("c",k,conn?"Connecting…":"",conn?"var(--warn)":null);
+  // once connected, the drive appears under Locations in Finder (as a real mount does)
+  const sw=$("sw"), a=E(t,5100,5450); sw.style.display=t<5100?"none":"flex"; sw.style.opacity=a; sw.style.transform=`translateY(${(1-a)*-4}px)`;
   if(conn)$("d_c").querySelector(".dot").style.opacity=.55+.45*Math.cos((t-3720)/230);
   const hot=t>3380&&t<3900;$("d_c").querySelector(".sw2").classList.toggle("hot",hot);
   // activity
