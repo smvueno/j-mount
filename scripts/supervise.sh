@@ -15,11 +15,10 @@ log="$LOG_DIR/supervise-$m.log"; mkdir -p "$LOG_DIR" "$RUN_DIR" "$dir" "$CACHE_D
 if [ "$(stat -f %z "$log" 2>/dev/null || echo 0)" -gt 1048576 ]; then tail -n 2000 "$log" > "$log.tmp" && mv "$log.tmp" "$log"; fi
 say() { echo "$(date '+%F %T') $*" | tee -a "$log"; }
 is_mounted(){ is_mount_point "$dir"; }
-rm -f "$RUN_DIR/$m.stop"
+rm -f "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock"
 export JM_DELETED_LOG="$RUN_DIR/$m.deleted"   # our rclone notes deletions there, J-MOUNT reads them into its history
 backoff=5
 lan_every="${JM_LAN_EVERY:-120}"; lan_retry="${JM_LAN_RETRY:-20}"   # seconds; the tests make them short
-healed=0   # when rclone was last restarted for the local-network block (at most once per 15 min)
 probe="$RUN_DIR/$m.probe"
 # Server drives only (Google is not on the local network). Background job: ask rclone to reach the server; prints the
 # server's address when macOS blocks rclone from it while the Mac itself still gets an answer, else nothing.
@@ -76,28 +75,26 @@ while true; do
     fi
     # FUSE-T bug (macos-fuse-t/fuse-t#123): the volume can unmount while rclone keeps running → restart it
     if ! is_mounted; then say "mount vanished while rclone alive — restarting rclone"; kill "$pid" 2>/dev/null; break; fi
-    # Local-network block (see env.sh): look every 2 min, and at once after the Mac slept. Two blocked looks 20 s apart,
-    # then restart rclone the same way the stop above does, only with nothing waiting to upload.
+    # Local-network block (see env.sh): look every 2 min, and at once after the Mac slept. Two blocked looks 20 s apart.
+    # Cause: macOS ties the permission to the J-MOUNT copy that started rclone; an install drops the old copy's, and this
+    # supervisor outlives installs. Restarting rclone here cannot help (it stays the old copy's), so only report it in
+    # run/<id>.lanblock; the running app reconnects the drive, and that new supervisor belongs to the current copy.
     now=$(date +%s); [ $(( now - last )) -gt 30 ] && next_probe=$now; last=$now
     if [ "$watch_lan" = 1 ] && [ -z "$probe_pid" ] && [ "$now" -ge "$next_probe" ]; then
       rm -f "$probe"; ( lan_probe > "$probe.tmp"; mv "$probe.tmp" "$probe" ) & probe_pid=$!
     fi
     if [ -n "$probe_pid" ] && ! kill -0 "$probe_pid" 2>/dev/null; then
       wait "$probe_pid" 2>/dev/null; probe_pid=""; addr="$(cat "$probe" 2>/dev/null)"; rm -f "$probe"
-      if [ -z "$addr" ]; then strikes=0; told=0; next_probe=$(( now + lan_every ))
+      if [ -z "$addr" ]; then strikes=0; told=0; rm -f "$RUN_DIR/$m.lanblock"; next_probe=$(( now + lan_every ))
       else
         strikes=$(( strikes + 1 )); next_probe=$(( now + lan_retry ))
         if [ "$strikes" -ge 2 ]; then
           next_probe=$(( now + lan_every ))
-          if [ $(( now - healed )) -lt 900 ]; then
-            [ "$told" = 1 ] || say "macOS still blocks rclone from $addr — restarted less than 15 min ago, waiting"; told=1
-          elif ! uploads_idle "$port"; then
-            [ "$told" = 1 ] || say "macOS blocks rclone from $addr — not restarting while files wait to upload"; told=1
-          elif umount "$dir" 2>/dev/null; then
-            say "macOS blocks rclone from $addr (the Mac reaches it) — restarting rclone"; healed=$now
-            kill "$pid" 2>/dev/null; break
+          if ! uploads_idle "$port"; then
+            [ "$told" = 1 ] || say "macOS blocks rclone from $addr — not asking J-MOUNT to reconnect while files wait to upload"; told=1
           else
-            [ "$told" = 1 ] || say "macOS blocks rclone from $addr — drive is in use, will try again"; told=1
+            [ -f "$RUN_DIR/$m.lanblock" ] || say "macOS blocks rclone from $addr (the Mac reaches it) — asking J-MOUNT to reconnect the drive"; told=1
+            printf '%s\n' "$addr" > "$RUN_DIR/$m.lanblock.tmp" && mv "$RUN_DIR/$m.lanblock.tmp" "$RUN_DIR/$m.lanblock"
           fi
         fi
       fi
@@ -112,4 +109,4 @@ while true; do
   sleep "$backoff"
 done
 [ -n "${probe_pid:-}" ] && kill "$probe_pid" 2>/dev/null
-chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop" "$probe" "$probe.tmp"; say "supervisor exit"
+chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock" "$RUN_DIR/$m.lanblock.tmp" "$probe" "$probe.tmp"; say "supervisor exit"

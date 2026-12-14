@@ -18,7 +18,7 @@ if(many){const st=['error','vpn','connecting'];for(let i=0;i<many;i++)mounts.pus
 if(new URLSearchParams(location.search).get('__idle')){state.transfers=[];state.queued=[];state.recent=[];state.totals={uploading:0,queued:0,errored:0}}
 const R={
  get_state:()=>state, get_mount:a=>mounts.find(m=>m.id===a.id)||mounts[0],
- get_app:()=>({launchAtLogin:true,keepMountsOnQuit:true,notifications:true,vpnOnlyAll:false,bwLimitMB:0,blockJunk:true,rcloneVersion:"rclone v1.76.1",cacheSize:"3.2 GB",cacheDir:"/Users/x/Library/Application Support/j-mount/cache",logsDir:"/x/logs",junkProtection:false}),
+ get_app:()=>({aiApprovedPeople:["anna@example.com"],aiViewLinks:true,aiLinksPerDay:20,launchAtLogin:true,keepMountsOnQuit:true,notifications:true,vpnOnlyAll:false,bwLimitMB:0,blockJunk:true,rcloneVersion:"rclone v1.76.1",cacheSize:"3.2 GB",cacheDir:"/Users/x/Library/Application Support/j-mount/cache",logsDir:"/x/logs",junkProtection:false}),
  get_history:()=>hist, setup_status:()=>({googleKey:true,google:true,mounts:1,volumeAccess:"ok",finderExt:"off",launchAtLogin:true,blockJunk:false}),
  upload_targets:()=>({templates:[{id:"t1",mountId:"m2",name:"Customer Photos",transferMode:"copy",conflictLabel:"Skip existing files",dest:"Photo Archive / 2026 / +2026-03-14 Kyoto",shortcut:"beside"},{id:"t2",mountId:"m2",name:"Archive by type",transferMode:"move",conflictLabel:"Skip existing files",dest:"Photo Archive / (capture date) Kyoto / (each file type)",shortcut:"none"},{id:"t3",name:"Old drive",transferMode:"copy",conflictLabel:"Skip existing files",error:"This template's drive no longer exists. Edit the template."}],running:false}), upload_start:()=>null,
  pick_path:a=>window.__HOME+(a.folder?"/Pictures/Suzuki+2025-11-02 Nara/Selects":"/Pictures/Suzuki+2025-11-02 Nara/Selects/a.jpg"),
@@ -41,6 +41,14 @@ const R={
    if(a.folder==="other"&&!a.confirmMove)throw "MOVE";
    return {moved:a.folder==="other"}},
  safe_status:()=>({state:new URLSearchParams(location.search).get("__safe")||"off"}), safe_protect:async()=>{await new Promise(r=>setTimeout(r,1500));if(new URLSearchParams(location.search).get("__safefail"))throw "Some files are still uploading. Let them finish, then try again."},
+ secret_prompt:()=>new URLSearchParams(location.search).get("__gone")?Promise.reject("This question is no longer open."):({field:"password",purpose:"add the drive “Office server” on the SFTP server “files.example.com” as “bob”",client:"claude-code"}),
+ secret_answer:()=>null,
+ ai_info:()=>({program:"/Applications/J-MOUNT.app/Contents/MacOS/jmount",problem:new URLSearchParams(location.search).get("__aiprob")||null,today:+(new URLSearchParams(location.search).get("__aitoday")||14),last:"drive connect at 13:40",log:"/x/config/ai-log.jsonl"}),
+ ai_pending:()=>{const n=new URLSearchParams(location.search).get("__ai"),L=[{job:"j1",client:"Claude Code",what:"wants to share \u201cWedding 2026-11\u201d with anna@example.com (can view)",since:1797000000},
+   {job:"j2",client:"Claude Code",what:"wants to point Studio NAS at a different server (nas2.local) "+"and a very long explanation that goes on and on to see how it wraps in the narrow panel ".repeat(3),since:1797000300},
+   {job:"j3",client:"Local AI",what:"wants to delete the template \u201cOld\u201d",since:1797000600}];
+   return (window.__aiGone||[]).length?L.slice(0,+n||0).filter(x=>!window.__aiGone.includes(x.job)):L.slice(0,+n||0)},
+ ai_decide:a=>{if(new URLSearchParams(location.search).get("__aierr"))throw "This question was already answered or has run out of time.";(window.__aiGone=window.__aiGone||[]).push(a.job)},
  wizard_create:()=>"m8", conn_create:a=>{if((a.name||"").toLowerCase()==="dup"&&!a.force)throw "DUPLICATE:Office server";return "m9"},
  choose_file:()=>"/Users/x/.ssh/id_ed25519", google_key_set:()=>!new URLSearchParams(location.search).get("__nokey")||!!window.__key, open_win:a=>{if(a.name==="key")setTimeout(()=>window.__key=true,2500)},
  wizard_signin:()=>new Promise(r=>setTimeout(()=>r("jm-x"),300)), wizard_drives:()=>[{id:"",name:"My Drive"},{id:"0A",name:"Customer <Share>"}],

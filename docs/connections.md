@@ -83,13 +83,20 @@ same name (the cache is kept under that name). Kept passwords are copied in thei
 shown to the page. A different place needs the user's yes, nothing waiting to upload, and clears the cache.
 
 ## Servers on the local network (2026-12-14)
-macOS 15 asks once whether rclone may use the local network; until it is allowed, connections fail. It can also stop
-working later for a running rclone (a macOS bug): every connection gets "no route to host" while the Mac's own ping
-reaches the server, Finder waits ~8 s per request and macOS shows "Server connections interrupted". A fresh rclone gets
-through. supervise.sh therefore checks server drives every 2 min and right after a sleep, and restarts rclone when it sees
-that block twice, the server answers ping, nothing waits to upload and the drive can be unmounted; at most once per
-15 min. Google drives are not checked (not on the local network). Rules: never restart with uploads waiting, never
-force-unmount for it. Test: scripts/tests/lanblock.sh, with `e2e` a real sandbox mount.
+macOS 15 asks once whether rclone may use the local network; until it is allowed, connections fail. The permission
+belongs to the app that started the program, and to that exact copy of it: every install of J-MOUNT (a build, an
+update) withdraws it from the old copy (macOS log: `nehelper … Removing UUIDs for com.jmount.app`). Drives keep running
+across an install, so a server drive started by the old copy then gets "no route to host" (or "no such host" for a
+.local name) on every new connection while the Mac reaches the server; Finder waits ~8 s per request and macOS shows
+"Server connections interrupted". Restarting rclone from the same supervisor cannot help: it still belongs to the old
+copy. Proven 2026-12-14: every outage in 30 h began within a minute of an install, and an off/on in the current app
+healed it at once.
+supervise.sh checks server drives every 2 min and right after a sleep. When it sees the block twice, the server answers
+ping and nothing waits to upload, it writes run/<id>.lanblock and keeps rclone running. The running app then reconnects
+that drive (stop, then start from itself, like the user's off/on), at most once per 15 min per drive. If the blocked
+drive was started by this same app copy, the permission itself is off: the app says once where to turn it on
+(Privacy & Security → Local Network). Google drives are not checked (not on the local network). Rules: never reconnect
+with uploads waiting, never force-unmount for it. Test: scripts/tests/lanblock.sh, with `e2e` a real sandbox mount.
 
 ## Left to the builder
 The exact shape of `caps`, where the helper functions live, how the short-lived remote-control process is started

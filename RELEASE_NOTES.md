@@ -1,3 +1,27 @@
+# v0.1.4: AI on this Mac can use J-MOUNT
+
+## New
+
+- An AI program on this Mac (Claude Code, or your own local AI) can use J-MOUNT as a tool: add and connect drives, set
+  sign-ins, upload, make share links, read logs. It talks to J-MOUNT only on this Mac (no network port). Off until you
+  switch it on in App settings → AI on this Mac: Off, Ask (every change asks you) or Trusted (only risky things ask).
+- Things that delete or expose data ask you first. A question you do not answer within 2 minutes waits in the panel
+  ("waiting for you") for up to 24 hours.
+- Passwords: the AI can let J-MOUNT ask you in its own window, so the AI never sees the password.
+- An AI program sees only three tools (status, help, do), so it adds little to its tool list.
+- You choose how many view-only links the AI may make a day without asking (default 20; 0 = always ask).
+- Everything the AI did is in App settings → "What AI did".
+- Server drives reconnect by themselves after a J-MOUNT update (macOS blocked the old copy from the local network).
+
+Connect Claude Code once: `claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp`.
+Details: docs/ai-tool.md.
+
+To update: quit J-MOUNT (your drives stay connected), replace the app with this one, start it.
+
+## Not verified yet
+
+- The approved-people list against Google, and the daily limit reached for real.
+
 # v0.1.3: drives keep their place; drag to reorder
 
 ## Changed

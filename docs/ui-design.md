@@ -54,6 +54,8 @@ Failure even if it works: more visible chrome than today, or any change to how m
 | The `.inetloc` link | J-MOUNT shortcut. The Finder kind is always "Finder alias" |
 | Text read for a folder name at every upload | name part ("Session name", "Capture date") |
 | Different folders for different files | sort ("Sort files…", "rule") |
+| An AI program using J-MOUNT | "AI on this Mac" (App settings); levels Off / Ask / Trusted |
+| An AI request that needs the user's yes | "waiting for you" block at the top of the panel, buttons Allow / Deny (Cancel in the question window); the log is "What AI did" / "Open log" |
 | The logo | the cloud icon followed by MOUNT. Never a drawn cloud or "J-MOUNT" as logo text |
 
 Buttons are a verb and an object in sentence case. Window titles are the plain name ("Activity"), without "J-MOUNT".

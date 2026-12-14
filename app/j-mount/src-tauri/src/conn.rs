@@ -110,6 +110,13 @@ fn create_with(name: &str, kind: &str, params: &Value, kept: &Value) -> Result<(
 
 // ---------- servers: the remote(s) behind one drive ----------
 fn text(p: &Value, k: &str) -> String { p[k].as_str().unwrap_or("").trim().to_string() }
+
+/// The fields of the server types that hold a secret (never shown, never trimmed, kept in rclone's obscured form).
+const SECRET_KEYS: [&str; 2] = ["pass", "key_file_pass"];
+/// The secret fields one type takes (`remote_params` reads exactly these): what AI access accepts in `secrets`.
+pub fn secret_fields(kind: &str) -> &'static [&'static str] {
+    match kind { "sftp" => &SECRET_KEYS, "ftp" | "webdav" | "smb" => &SECRET_KEYS[..1], _ => &[] }
+}
 fn default_port(kind: &str) -> &'static str { match kind { "sftp" => "22", "ftp" => "21", "smb" => "445", _ => "" } }
 
 /// What the page collected → rclone's parameters. Passwords are not trimmed; empty values are left out.
@@ -331,7 +338,7 @@ fn restore_as(snap: &Snap, from: &str, to: &str) -> Result<(), String> {
     for (end, entry, hosts) in snap {
         let (mut p, mut kept) = (entry.clone(), json!({}));
         let kind = p.as_object_mut().and_then(|o| o.remove("type")).and_then(|t| t.as_str().map(String::from)).unwrap_or_default();
-        for k in ["pass", "key_file_pass"] { if let Some(v) = p.as_object_mut().and_then(|o| o.remove(k)) { kept[k] = v; } }
+        for k in SECRET_KEYS { if let Some(v) = p.as_object_mut().and_then(|o| o.remove(k)) { kept[k] = v; } }
         if kind == "alias" { p["remote"] = json!(p["remote"].as_str().unwrap_or("").replace(&format!("{from}-base:"), &format!("{to}-base:"))); }
         match hosts.as_deref().and_then(|h| write_identity(to, h)) { Some(f) => p["known_hosts_file"] = json!(f), None => { p.as_object_mut().map(|o| o.remove("known_hosts_file")); } }
         create_with(&format!("{to}{end}"), &kind, &p, &kept)?;
@@ -509,6 +516,17 @@ mod tests {
         assert_eq!((v["pass"].clone(), kept), (json!("new"), json!({})));
         assert_eq!(with_kept("sftp", &json!({"host": "h", "user": "u"}), &json!({})).unwrap_err(), "Fill in Password.");
         assert_eq!(with_kept("webdav", &json!({"url": "http://x"}), &json!({"pass": "OBS-P"})).unwrap().1, json!({"pass": "OBS-P"}));
+    }
+    #[test] fn secret_fields_match_remote_params() {
+        assert_eq!(secret_fields("sftp"), ["pass", "key_file_pass"]);
+        for k in ["ftp", "webdav", "smb"] { assert_eq!(secret_fields(k), ["pass"]); }
+        assert!(secret_fields("drive").is_empty() && secret_fields("s3").is_empty());
+        // every secret field reaches rclone as given (not trimmed)
+        let p = json!({"host": "h", "user": "u", "share": "s", "url": "http://x", "pass": " a b ", "key_file": "/k", "key_file_pass": " c "});
+        for k in ["sftp", "ftp", "webdav", "smb"] {
+            let v = remote_params(k, &p).unwrap();
+            for f in secret_fields(k) { assert_eq!(v[*f], p[*f], "{k} {f}"); }
+        }
     }
     #[test] fn rcd_args_carry_no_secret() {
         let (secret, params) = ("s3cr3t-rc-pass", json!({"pass": "marker-9731", "user": "bob", "token": "{\"access_token\":\"x\"}"}));

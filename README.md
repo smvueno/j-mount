@@ -75,12 +75,14 @@ mostly for myself, and now I share it.
 - **Junk-file blocker.** `.DS_Store`, `._` files, `Thumbs.db` and `desktop.ini` are not uploaded.
 - **Options per drive.** Read-only, connect at login, connect only over VPN, speed limit, cache size.
 - **Keychain safe.** Your saved sign-ins are encrypted. See [Security](#security).
+- **AI access (off by default).** An AI program on your Mac, such as Claude Code, can set up and check drives through a
+  local door with three levels you choose. See [docs/ai-tool.md](docs/ai-tool.md).
 
 ## Status
 
 > **Work in progress, usable today. I use it every day.**
 >
-> - It is an early public preview, version 0.1.3.
+> - It is an early public preview, version 0.1.4.
 > - Apple Silicon only. I have tested on macOS 15 (Sequoia) only. The app is set to need macOS 14 or newer, but I
 >   have not tried 14 or 26.
 > - It is not notarized by Apple, so macOS asks you once to allow it. See below.

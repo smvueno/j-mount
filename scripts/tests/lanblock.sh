@@ -1,5 +1,5 @@
 #!/bin/bash
-# Local-network block self-repair (env.sh lan_blocked_addr / uploads_idle, supervise.sh restart). Throwaway home.
+# Local-network block self-repair (env.sh lan_blocked_addr / uploads_idle, supervise.sh flag). Throwaway home.
 #   bash scripts/tests/lanblock.sh        -> unit checks only
 #   bash scripts/tests/lanblock.sh e2e    -> also a real sandbox mount (needs bin/rclone in the data folder and a
 #                                            home router that answers ping; takes ~2 min). Touches no real drive.
@@ -62,21 +62,22 @@ EOF
   pid1="$(cat "$RUN_DIR/lt.pid")"
   sleep 8; grep -q "macOS blocks" "$slog" && bad "e2e: acted while not blocked" || ok
   touch "$T/BLOCK" "$T/UPLOADS"
-  waitfor 30 "not restarting while files wait" && ok || bad "e2e: no 'files wait' line"
-  [ "$(cat "$RUN_DIR/lt.pid")" = "$pid1" ] && is_mount_point "$mnt" && ok || bad "e2e: restarted with uploads waiting"
+  waitfor 30 "not asking J-MOUNT to reconnect while files wait" && ok || bad "e2e: no 'files wait' line"
+  [ ! -e "$RUN_DIR/lt.lanblock" ] && [ "$(cat "$RUN_DIR/lt.pid")" = "$pid1" ] && is_mount_point "$mnt" && ok || bad "e2e: flag or restart with uploads waiting"
   rm -f "$T/UPLOADS"
-  waitfor 30 "restarting rclone" && ok || bad "e2e: no restart once uploads were done"
-  waitmount && ok || bad "e2e: remount after restart"
-  [ "$(cat "$RUN_DIR/lt.pid")" != "$pid1" ] && ok || bad "e2e: same rclone after restart"
-  pid2="$(cat "$RUN_DIR/lt.pid")"
-  waitfor 30 "restarted less than 15 min ago" && ok || bad "e2e: no cool-down line"
-  [ "$(grep -c 'restarting rclone' "$slog")" = 1 ] && [ "$(cat "$RUN_DIR/lt.pid")" = "$pid2" ] && ok || bad "e2e: restarted twice"
+  for _ in $(seq 1 30); do [ -s "$RUN_DIR/lt.lanblock" ] && break; sleep 1; done
+  [ "$(cat "$RUN_DIR/lt.lanblock" 2>/dev/null)" = "$gw" ] && ok || bad "e2e: no lanblock flag with the address once uploads were done"
+  sleep 6
+  [ "$(cat "$RUN_DIR/lt.pid")" = "$pid1" ] && is_mount_point "$mnt" && [ -f "$mnt/a.txt" ] && ok || bad "e2e: rclone was restarted or unmounted"
+  [ "$(grep -c 'asking J-MOUNT to reconnect the drive' "$slog")" = 1 ] && ok || bad "e2e: reconnect line not exactly once"
   rm -f "$T/BLOCK"
+  for _ in $(seq 1 30); do [ ! -e "$RUN_DIR/lt.lanblock" ] && break; sleep 1; done
+  [ ! -e "$RUN_DIR/lt.lanblock" ] && ok || bad "e2e: flag not removed after the block ended"
   touch "$RUN_DIR/lt.stop"; t0=$(date +%s)
   for _ in $(seq 1 30); do kill -0 "$sup" 2>/dev/null || break; sleep 1; done
   ! kill -0 "$sup" 2>/dev/null && ! is_mount_point "$mnt" && ok || bad "e2e: stop did not unmount and exit"
   [ $(( $(date +%s) - t0 )) -le 20 ] && ok || bad "e2e: stop took over 20 s"
-  [ ! -e "$RUN_DIR/lt.probe" ] && ok || bad "e2e: probe file left behind"
+  [ ! -e "$RUN_DIR/lt.probe" ] && [ ! -e "$RUN_DIR/lt.lanblock" ] && ok || bad "e2e: probe or lanblock file left behind"
   echo "--- supervisor log"; cat "$slog"
   echo "lanblock e2e+unit: $pass passed"
 fi

@@ -461,20 +461,38 @@ pub fn upload_cancel() {
     }
 }
 
+/// Checks the request and takes the one upload place; both callers (the window and AI access) start from here.
+fn upload_prepare(path: &str, id: &str, items: &Option<Vec<String>>) -> Result<(Busy, Job), String> {
+    let busy = Busy::take()?;
+    let j = plan(path, id, items)?;
+    if j.runs.is_empty() || (j.sorted && j.inc.is_empty()) { return Err("None of these files pass this template's filters.".into()); }
+    Ok((busy, j))
+}
+fn upload_note(d: &Value, dest: &str) {
+    notify_always("J-MOUNT", &if d["cancelled"] == true { "Upload cancelled".to_string() } else if d["ok"] == true { format!("Uploaded {} file(s) to {dest}", d["files"]) } else { format!("Upload to {dest} had a problem") });
+}
+
 #[tauri::command]
 pub async fn upload_start(app: AppHandle, path: String, id: String, items: Option<Vec<String>>) -> Result<(), String> {
-    let busy = Busy::take()?;
-    let j = plan(&path, &id, &items)?;
-    if j.runs.is_empty() || (j.sorted && j.inc.is_empty()) { return Err("None of these files pass this template's filters.".into()); }
+    let (busy, j) = upload_prepare(&path, &id, &items)?;
     let dest = dest_text(&j);
     let _ = app.emit("upload-progress", json!({"pct": 0, "dest": dest}));
     thread::spawn(move || {
         let d = run_job(&j, &|p| { let _ = app.emit("upload-progress", p); });
         drop(busy);
         let _ = app.emit("upload-done", &d);
-        notify_always("J-MOUNT", &if d["cancelled"] == true { "Upload cancelled".to_string() } else if d["ok"] == true { format!("Uploaded {} file(s) to {dest}", d["files"]) } else { format!("Upload to {dest} had a problem") });
+        upload_note(&d, &dest);
     });
     Ok(())
+}
+
+/// The same upload for AI access: runs in the caller's thread (an AI job) and answers when it ends. `tell` gets the
+/// progress numbers. The window is not told; the AI's own notification comes from the channel.
+pub fn upload_blocking(path: &str, id: &str, items: &Option<Vec<String>>, tell: &dyn Fn(Value)) -> Result<Value, String> {
+    let (busy, j) = upload_prepare(path, id, items)?;
+    let d = run_job(&j, tell);
+    drop(busy);
+    Ok(d)
 }
 /// All runs of a job, one after the other. A run with a problem does not stop the others; the job then counts as not ok.
 fn run_job(j: &Job, tell: &dyn Fn(Value)) -> Value {

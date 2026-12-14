@@ -12,6 +12,17 @@
 <h2>Sign-ins</h2><div class="card">
  <div class="f"><label>Keep sign-ins in the Keychain<small id="safetxt"></small></label><button id="safebtn" hidden>Protect now…</button></div>
 </div>
+<h2>AI on this Mac</h2><div class="card" id="aicard">
+ <div class="f"><label>Let AI on this Mac use J-MOUNT<small id="aitxt"></small><small id="aierr" style="color:var(--err)" hidden></small></label>
+  <span class="seg" id="ailvl"><span data-l="off">Off</span><span data-l="ask">Ask</span><span data-l="trusted">Trusted</span></span></div>
+ <div class="f" id="airow1" hidden><label>Connect an AI program<small>Paste this into your AI program once: <code id="aicmd"></code></small></label><button id="aicopy">Copy</button></div>
+ <div class="f" id="airow3" hidden><label>Approved people<small>At Trusted, AI shares with these people without asking (view, comment or edit). Anyone else it asks you about.</small>
+  <span id="ppl"></span><small id="pplerr" style="color:var(--err)" hidden></small></label>
+  <span><input type="email" id="pplnew" placeholder="name@example.com" style="width:170px"> <button id="ppladd">Add</button></span></div>
+ <div class="f" id="airow4" hidden><label>AI may make view-only links<small>Google Drive only: a link that lets anyone who has it look, not change. Up to the daily limit below without asking. You get a notification each time.</small></label><input type="checkbox" id="aiViewLinks"></div>
+ <div class="f" id="airow5" hidden><label>View-only links a day<small>After that many in one day, AI asks you first. 0 means it asks every time.</small><small id="lpderr" style="color:var(--err)" hidden></small></label><span>at most <input type="number" id="aiLinksPerDay" min="0" max="1000" step="1" style="width:64px"> a day</span></div>
+ <div class="f" id="airow2" hidden><label>What AI did<small id="aidid"></small></label><button id="ailog">Open log</button></div>
+</div>
 <h2>Storage</h2><div class="card">
  <div class="f"><label>Cache folder<small id="cachesize"></small></label><button id="opencache">Open folder</button></div>
  <div class="f"><label>Logs</label><button id="openlogs">Open folder</button></div>
@@ -25,15 +36,19 @@
  <div class="f"><label>Uninstall J-MOUNT<small>Disconnects drives, removes the Finder menu and login item. Your files on your drives are not touched.</small></label><button id="uninstall" style="color:var(--err)">Uninstall…</button></div>
 </div>
 <div class="hint foot">Changes are saved as you make them.</div>
+<style>.seg{display:inline-flex;background:var(--line);border-radius:7px;padding:2px;font-size:12px;flex:none}.seg span{padding:3px 10px;border-radius:5px}.chip{display:inline-block;margin:3px 6px 0 0;padding:1px 4px 1px 8px;border-radius:10px;background:var(--line);font-size:12px}.chip b{cursor:pointer;margin-left:4px;font-weight:400;opacity:.6}.chip b:hover{opacity:1}.seg .on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.2);font-weight:600}</style>
 <script>window.JM_WAIT=true</script><script src="app.js"></script><script>
-const keys=["launchAtLogin","keepMountsOnQuit","notifications","vpnOnlyAll","bwLimitMB","blockJunk"]; let A={}, last="", chain=Promise.resolve(), t;
-const read=()=>{const s={};keys.forEach(k=>{const e=$(k);s[k]=e.type==="checkbox"?e.checked:Math.max(0,parseFloat(e.value)||0)});return s};
-invoke("get_app").then(a=>{A=a;keys.forEach(k=>{const e=$(k);e.type==="checkbox"?e.checked=!!a[k]:e.value=a[k]??0});last=JSON.stringify(read());
+const keys=["aiViewLinks","aiLinksPerDay","launchAtLogin","keepMountsOnQuit","notifications","vpnOnlyAll","bwLimitMB","blockJunk"]; let lvl="off", AI={}; let A={}, last="", chain=Promise.resolve(), t;
+let PPL=[]; const read=()=>{const s={aiAccess:lvl,aiApprovedPeople:PPL};keys.forEach(k=>{const e=$(k);s[k]=e.type==="checkbox"?e.checked:k==="aiLinksPerDay"?lpd(e.value):Math.max(0,parseFloat(e.value)||0)});return s};
+// links a day: a whole number 0 to 1000; anything else is not saved (the last good number stays) and says so
+function lpd(v){const x=Number(String(v).trim()); const ok=String(v).trim()!==""&&Number.isInteger(x)&&x>=0&&x<=1000; $("lpderr").hidden=ok; $("lpderr").textContent=ok?"":"Enter a whole number from 0 to 1000."; if(ok)A.aiLinksPerDay=x; return A.aiLinksPerDay??20}
+invoke("get_app").then(a=>{A=a;lvl=a.aiAccess||"off"; PPL=a.aiApprovedPeople||[]; a.aiViewLinks=a.aiViewLinks!==false; a.aiLinksPerDay=a.aiLinksPerDay??20; keys.forEach(k=>{const e=$(k);e.type==="checkbox"?e.checked=!!a[k]:e.value=a[k]??0});last=JSON.stringify(read());
   $("ver").textContent=a.rcloneVersion; $("cachesize").textContent=`${a.cacheSize||"0"} used · ${a.cacheDir}`;
   $("junk").textContent=a.junkProtection?"✓ Active":"Not active. Paste the copied command in Terminal, then log out and in";
-  invoke("get_state").then(s=>{$("vpnstate").textContent=s.vpn?"connected":"not connected";$("jb").textContent=s.junkBlocked?`${s.junkBlocked} removed since J-MOUNT started.`:""}); jmReady()});
+  invoke("get_state").then(s=>{$("vpnstate").textContent=s.vpn?"connected":"not connected";$("jb").textContent=s.junkBlocked?`${s.junkBlocked} removed since J-MOUNT started.`:""}); aiShow(); jmReady()});
 function save(){clearTimeout(t); const s=read(), j=JSON.stringify(s); if(j===last) return; last=j;
-  chain=chain.then(async()=>{try{await invoke("save_app",{settings:s});fail("");saved()}catch(e){last="";fail("Could not save: "+e)}})}
+  chain=chain.then(async()=>{try{await invoke("save_app",{settings:s});fail("");saved();if(lvl!=="off")aiInfo()}catch(e){last="";fail("Could not save: "+e)}})}
+$("aiViewLinks").addEventListener("change",linksShow);
 keys.forEach(k=>{const e=$(k); e.addEventListener("change",save); if(e.type!=="checkbox") e.addEventListener("input",()=>{clearTimeout(t);t=setTimeout(save,700)})});
 $("opencache").onclick=()=>invoke("open_folder",{dir:A.cacheDir}); $("openlogs").onclick=()=>invoke("open_folder",{dir:A.logsDir});
 $("copyjunk").onclick=()=>{invoke("copy_text",{text:"defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true"});saved("Command copied")};
@@ -45,6 +60,31 @@ $("safebtn").onclick=async()=>{
   $("safebtn").disabled=true;
   try{await invoke("safe_protect");fail("");saved("Sign-ins protected")}catch(e){fail(e)}
   $("safebtn").disabled=false;safe()};
+const AITXT={off:"AI programs on this Mac cannot use J-MOUNT.",
+  ask:"AI programs on this Mac can look and do small safe things (connect, disconnect, reload). They ask you before anything else.",
+  trusted:"AI programs on this Mac (Claude, a local AI) set up, connect, change and remove drives on their own. They share with your approved people and make view-only links on their own; they ask you before anything else that gives access, or pointing a drive at another server."};
+const AIFOOT={off:"",ask:"Ask: also asks before adding or removing a drive, clearing a cache, uploading, deleting a template or the history.",trusted:""};
+function aiShow(){
+  $("ailvl").querySelectorAll("span").forEach(x=>x.classList.toggle("on",x.dataset.l===lvl));
+  $("aitxt").textContent=AITXT[lvl]+(AIFOOT[lvl]?" "+AIFOOT[lvl]:"");
+  const on=lvl!=="off"; $("airow1").hidden=$("airow2").hidden=$("airow3").hidden=!on; $("airow4").hidden=lvl!=="trusted"; linksShow(); pplShow(); $("aierr").hidden=!on||!AI.problem; if(on) aiInfo()}
+function linksShow(){$("airow5").hidden=lvl!=="trusted"||!$("aiViewLinks").checked}
+async function aiInfo(){try{AI=await invoke("ai_info")}catch(e){return}
+  $("aicmd").textContent=`claude mcp add jmount -- ${AI.program} mcp`;
+  $("aidid").textContent=AI.today?`${AI.today} action${AI.today===1?"":"s"} today · last: ${AI.last}`:"Nothing today";
+  $("aierr").hidden=!AI.problem; $("aierr").textContent=AI.problem||""}
+$("ailvl").onclick=e=>{const l=e.target.dataset&&e.target.dataset.l; if(!l||l===lvl) return; lvl=l; aiShow(); save()};
+const MAIL=/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]{2,}$/;
+function pplShow(){const b=$("ppl"); b.textContent=""; PPL.forEach((m,i)=>{const c=document.createElement("span"); c.className="chip"; c.textContent=m;
+  const x=document.createElement("b"); x.textContent="\u00d7"; x.title="Remove"; x.onclick=()=>{PPL.splice(i,1);pplShow();save()}; c.append(x); b.append(c)})}
+function pplErr(m){$("pplerr").hidden=!m; $("pplerr").textContent=m||""}
+function pplAdd(){const m=$("pplnew").value.trim(); if(!m) return;
+  if(!MAIL.test(m)) return pplErr("That does not look like an email address.");
+  if(PPL.some(p=>p.toLowerCase()===m.toLowerCase())) return pplErr("That person is already on the list.");
+  pplErr(""); PPL.push(m); $("pplnew").value=""; pplShow(); save()}
+$("ppladd").onclick=pplAdd; $("pplnew").onkeydown=e=>{if(e.key==="Enter") pplAdd()}; $("pplnew").oninput=()=>pplErr("");
+$("aicopy").onclick=()=>{invoke("copy_text",{text:$("aicmd").textContent});saved("Command copied")};
+$("ailog").onclick=()=>invoke("open_folder",{dir:AI.log});
 $("setup").onclick=()=>openWin("setup");
 $("uninstall").onclick=async()=>{
   if(!await jmConfirm("Uninstall J-MOUNT?\n\nAll drives are disconnected (only if nothing is still uploading), and the Finder menu and login item are removed. Your files on your drives are not touched.",{ok:"Uninstall",danger:true}))return;

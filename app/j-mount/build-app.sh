@@ -30,6 +30,9 @@ mkdir -p "$RES/bin"; cp "$RC" "$RES/bin/rclone"
 # the small program that reads capture dates and so on (also kept in the repo's bin/ for the debug build and the tests)
 mkdir -p ../../bin; swiftc -O -target arm64-apple-macos14.0 -suppress-warnings fileinfo/main.swift -o ../../bin/jm-fileinfo
 cp ../../bin/jm-fileinfo "$RES/bin/jm-fileinfo"; codesign --force -s "$SIGN_ID" "$RES/bin/jm-fileinfo"
+# the small command-line helper jmount (own crate in cli/): it sits beside the app's executable in Contents/MacOS
+(cd cli && cargo build --release --quiet)
+cp cli/target/release/jmount "$APP/Contents/MacOS/jmount"; codesign --force -s "$SIGN_ID" "$APP/Contents/MacOS/jmount"
 codesign --force -s "$SIGN_ID" --entitlements finder/ext.entitlements "$EXT"
 codesign --force -s "$SIGN_ID" "$APP"
 # JM_NO_INSTALL=1: stop here, leaving the app in the build folder (the running J-MOUNT and /Applications are not touched)

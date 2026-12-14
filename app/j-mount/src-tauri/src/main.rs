@@ -3,9 +3,12 @@
 // this app manages mounts, settings and shows live status from each rclone's rc API.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
+mod aichan;
 mod conn;
 mod names;
 mod safe;
+mod secrets;
 mod templates;
 mod uploads;
 
@@ -93,7 +96,7 @@ fn safe_name(s: &str) -> String { s.chars().map(|c| if c == '/' || c == ':' { '-
 fn default_settings() -> Value {
     json!({"cacheMaxGB": 20, "cacheMaxHours": 2, "minFreeGB": 50, "readOnly": false, "connectAtLogin": true, "requireVpn": false, "extraFlags": ""})
 }
-fn default_app() -> Value { json!({"launchAtLogin": false, "notifications": true, "bwLimitMB": 0, "vpnOnlyAll": false, "blockJunk": true, "keepMountsOnQuit": true}) }
+fn default_app() -> Value { json!({"launchAtLogin": false, "notifications": true, "bwLimitMB": 0, "vpnOnlyAll": false, "blockJunk": true, "keepMountsOnQuit": true, "aiAccess": "off", "aiApprovedPeople": [], "aiViewLinks": true, "aiLinksPerDay": 20}) }
 
 /// All mounts with defaults filled in (settings, type, caps, service name), exactly as listed in mounts.json.
 fn load_all() -> Vec<Value> {
@@ -194,6 +197,20 @@ fn needs_vpn(m: &Value) -> bool { app_settings()["vpnOnlyAll"].as_bool().unwrap_
 /// Mounts the user wants connected (switch on / connect at login). The loop starts/stops them per VPN state.
 static WANT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 fn want(id: &str, on: bool) { let mut g = WANT.lock().unwrap(); let s = g.get_or_insert_with(HashSet::new); if on { s.insert(id.into()); } else { s.remove(id); } }
+/// Drives whose supervisor THIS app process started (not one left running by an older copy of the app).
+static STARTED_HERE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+fn started_here(id: &str) -> bool { STARTED_HERE.lock().unwrap().as_ref().map(|s| s.contains(id)).unwrap_or(false) }
+#[derive(Debug, PartialEq)]
+enum LanAction { Reconnect, Wait, TellUser }
+/// What to do when a supervisor reports that macOS blocks rclone from the local network (run/<id>.lanblock).
+/// Rules: never disconnect with files waiting to upload; if this app copy started the supervisor, reconnecting cannot
+/// help (the permission itself is off), so tell the user; at most one reconnect per 15 min.
+fn lan_block_action(started_here: bool, dirty: u64, last_try_secs_ago: Option<i64>) -> LanAction {
+    if dirty > 0 { LanAction::Wait }
+    else if started_here { LanAction::TellUser }
+    else if last_try_secs_ago.map(|s| s < 900).unwrap_or(false) { LanAction::Wait }
+    else { LanAction::Reconnect }
+}
 fn wanted(id: &str) -> bool { WANT.lock().unwrap().as_ref().map(|s| s.contains(id)).unwrap_or(false) }
 
 // ---------- junk blocker ----------
@@ -583,7 +600,7 @@ fn start_mount(id: &str, m: &Value) -> Result<(), String> {
         // other services: the drive's own name on the desktop, and no warm-up (a big server tree can take very long)
         if conn::provider(m) != "drive" { c.env("VOLNAME", safe_name(m["name"].as_str().unwrap_or("Drive"))).env("PREWARM", "0"); }
     }
-    c.spawn().map(|mut ch| { thread::spawn(move || { let _ = ch.wait(); }); }).map_err(|e| e.to_string())
+    c.spawn().map(|mut ch| { STARTED_HERE.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.to_string()); thread::spawn(move || { let _ = ch.wait(); }); }).map_err(|e| e.to_string())
 }
 
 #[tauri::command] fn get_mount(id: String) -> Value { find(&id).unwrap_or(Value::Null) }
@@ -674,6 +691,7 @@ fn get_app(app: AppHandle) -> Value {
     a["cacheSize"] = json!(Command::new("du").args(["-sh", &data_dir().join("cache").to_string_lossy()]).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default());
     a["logsDir"] = json!(data_dir().join("logs").to_string_lossy());
+    a["aiAccess"] = json!(aichan::level_of(&a["aiAccess"]).name());
     a["junkProtection"] = json!(Command::new("defaults").args(["read", "com.apple.desktopservices", "DSDontWriteNetworkStores"]).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "1").unwrap_or(false));
     a
@@ -683,7 +701,9 @@ fn get_app(app: AppHandle) -> Value {
 fn save_app(app: AppHandle, settings: Value) -> Result<(), String> {
     let al = app.autolaunch();
     if settings["launchAtLogin"].as_bool().unwrap_or(false) { al.enable().map_err(|e| e.to_string())?; } else { let _ = al.disable(); }
-    write_json(&app_file(), &merge_app(app_settings(), &settings))
+    write_json(&app_file(), &merge_app(app_settings(), &settings))?;
+    aichan::apply(); // AI access follows its switch at once (socket made or removed)
+    Ok(())
 }
 /// Settings saved from a window only carry that window's fields: lay them over what is stored, so state the
 /// window does not know about (setupDone, setupRev, wantFinderExt…) survives. Display-only fields are never stored.
@@ -699,12 +719,21 @@ fn oauth_file() -> PathBuf { data_dir().join("config/oauth.json") }
 /// Google sign-in key (OAuth client) typed in at setup on this Mac. Stored mode 600, never sent to the UI.
 #[tauri::command]
 fn save_google_key(client_id: String, client_secret: String) -> Result<(), String> {
-    let (id, sec) = (client_id.trim().to_string(), client_secret.trim().to_string());
-    if !id.ends_with(".apps.googleusercontent.com") { return Err("The client ID should end with .apps.googleusercontent.com".into()); }
+    let (id, sec) = (google_client_id(&client_id)?, client_secret.trim().to_string());
     if sec.is_empty() { return Err("Enter the client secret too.".into()); }
+    // private from the first byte: write_json keeps the mode of the file it replaces
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::create_dir_all(data_dir().join("config"));
+    let _ = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(oauth_file());
     write_json(&oauth_file(), &json!({"clientId": id, "clientSecret": sec}))?;
     let _ = Command::new("chmod").arg("600").arg(oauth_file()).status();
     Ok(())
+}
+/// The client ID as it is kept, or why it is not one.
+fn google_client_id(client_id: &str) -> Result<String, String> {
+    let id = client_id.trim();
+    if !id.ends_with(".apps.googleusercontent.com") { return Err("The client ID should end with .apps.googleusercontent.com".into()); }
+    Ok(id.to_string())
 }
 fn client_creds() -> Result<(String, String), String> {
     if let Some(v) = read_json(&oauth_file()) {
@@ -719,17 +748,66 @@ fn client_creds() -> Result<(String, String), String> {
 }
 
 #[tauri::command]
-async fn wizard_signin() -> Result<String, String> {
+async fn wizard_signin() -> Result<String, String> { google_signin_run(None) }
+
+/// The sign-in that is waiting for the browser: (pid of its `rclone authorize`, asked to cancel). One at a time.
+static SIGNIN: Mutex<(Option<u32>, bool)> = Mutex::new((None, false));
+pub(crate) const SIGNIN_CANCELLED: &str = "The sign-in was cancelled.";
+/// Run Google's sign-in (opens the browser; the user picks the account) and keep it as a new remote `jm-driveN`.
+/// `timeout` None = wait for as long as the user takes. Can be ended by `signin_abort`. Nothing is made unless it succeeds.
+pub(crate) fn google_signin_run(timeout: Option<Duration>) -> Result<String, String> {
     let (cid, sec) = client_creds()?;
-    // opens the browser; the user signs in with the Google account that should be mounted
     // the client key goes in the environment: arguments are visible to every program on the Mac
-    let out = rclone_cmd_env(&["authorize", "drive"], &[("RCLONE_DRIVE_CLIENT_ID", &cid), ("RCLONE_DRIVE_CLIENT_SECRET", &sec)])?;
+    let mut args = vec!["authorize", "drive"];
+    #[cfg(debug_assertions)]
+    if std::env::var("JM_SIGNIN_NO_BROWSER").is_ok() { args.push("--auth-no-open-browser"); } // tests: no browser window
+    {
+        let mut g = SIGNIN.lock().unwrap();
+        if g.0.is_some() { return Err("A Google sign-in is already open. Finish it or cancel it first.".into()); }
+        *g = (Some(0), false); // claimed before the program starts
+    }
+    let child = Command::new(rclone()).args(&args).env("RCLONE_CONFIG", rconf())
+        .env("RCLONE_DRIVE_CLIENT_ID", &cid).env("RCLONE_DRIVE_CLIENT_SECRET", &sec)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let child = match child { Ok(c) => c, Err(e) => { *SIGNIN.lock().unwrap() = (None, false); return Err(e.to_string()); } };
+    let pid = child.id();
+    SIGNIN.lock().unwrap().0 = Some(pid);
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || { let _ = tx.send(child.wait_with_output()); });
+    let end = timeout.map(|t| Instant::now() + t);
+    let mut why: Option<String> = None;
+    let out = loop {
+        match rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(o) => break o,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if why.is_none() {
+                    if SIGNIN.lock().unwrap().1 { why = Some(SIGNIN_CANCELLED.into()); }
+                    else if end.is_some_and(|e| Instant::now() >= e) { why = Some("The sign-in took too long and was stopped. Start it again.".into()); }
+                    if why.is_some() { let _ = Command::new("kill").arg(pid.to_string()).status(); }
+                }
+            }
+            Err(_) => { *SIGNIN.lock().unwrap() = (None, false); return Err("Sign-in did not complete".into()); }
+        }
+    };
+    *SIGNIN.lock().unwrap() = (None, false);
+    if let Some(w) = why { return Err(w); }
+    let out = out.map_err(|e| e.to_string())?;
+    if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("rclone failed").to_string()); }
+    let out = String::from_utf8_lossy(&out.stdout).to_string();
     let token = out.split("--->").nth(1).and_then(|s| s.split("<---").next()).map(|s| s.trim().to_string()).ok_or("Sign-in did not complete")?;
     let existing = rclone_cmd(&["listremotes"]).unwrap_or_default();
     let n = (1..1000).find(|i| !existing.contains(&format!("jm-drive{i}:"))).unwrap_or(999);
     let remote = format!("jm-drive{n}");
-    conn::create_remote(&remote, "drive", &json!({"client_id": cid, "client_secret": sec, "scope": "drive", "token": token}))?;
+    if let Err(e) = conn::create_remote(&remote, "drive", &json!({"client_id": cid, "client_secret": sec, "scope": "drive", "token": token})) {
+        conn::forget_remote(&remote); // never a half-made sign-in
+        return Err(e);
+    }
     Ok(remote)
+}
+/// End the sign-in that waits for the browser. True if there was one.
+pub(crate) fn signin_abort() -> bool {
+    let mut g = SIGNIN.lock().unwrap();
+    if g.0.is_some() { g.1 = true; true } else { false }
 }
 
 #[tauri::command]
@@ -1139,12 +1217,14 @@ fn restart_app(app: &AppHandle) {
 }
 
 #[tauri::command]
-fn setup_status(app: AppHandle) -> Value {
+fn setup_status(app: AppHandle) -> Value { setup_status_inner(app.autolaunch().is_enabled().unwrap_or(false)) }
+/// What is still missing on this Mac (also answers the AI door, which has no window handle: it passes the stored value).
+fn setup_status_inner(launch_at_login: bool) -> Value {
     json!({
         "google": !load_all().is_empty(), // the "connect a drive" step: a drive of any type counts
         "googleKey": client_creds().is_ok(),
         "finderExt": finder_ext_state(),
-        "launchAtLogin": app.autolaunch().is_enabled().unwrap_or(false),
+        "launchAtLogin": launch_at_login,
         "blockJunk": app_settings()["blockJunk"].as_bool().unwrap_or(true),
         "mounts": load_all().len(),
         "volumeAccess": volume_access(),
@@ -1268,6 +1348,30 @@ fn uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
 // ---------- commands: misc ----------
 #[tauri::command] fn open_url(url: String) { if url.starts_with("https://") { let _ = Command::new("open").arg(url).spawn(); } }
 #[tauri::command] fn open_folder(dir: String) { let _ = Command::new("open").arg(dir).spawn(); }
+/// For the settings card "AI on this Mac": where the `jmount` program is, why the door could not open, and how many
+/// actions AI did today with the last one. Only the action's name and time are read from the log, never its arguments.
+#[tauri::command]
+fn ai_info() -> Value {
+    let bundle = std::env::current_exe().ok().and_then(|e| e.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("/Applications/J-MOUNT.app"));
+    let (mut today, mut last) = (0u64, String::new());
+    let mut mid: libc::tm = unsafe { std::mem::zeroed() };
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    unsafe { libc::localtime_r(&now, &mut mid); }
+    let start = now as i64 - (mid.tm_hour as i64 * 3600 + mid.tm_min as i64 * 60 + mid.tm_sec as i64);
+    if let Ok(text) = std::fs::read_to_string(data_dir().join("config/ai-log.jsonl")) {
+        for e in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+            let ts = e["ts"].as_i64().unwrap_or(0);
+            if ts < start { continue; }
+            today += 1;
+            let (mut t, tt) = (unsafe { std::mem::zeroed::<libc::tm>() }, ts as libc::time_t);
+            unsafe { libc::localtime_r(&tt, &mut t); }
+            last = format!("{} at {:02}:{:02}", e["action"].as_str().unwrap_or("").replace(['.', '_'], " "), t.tm_hour, t.tm_min);
+        }
+    }
+    json!({"program": bundle.join("Contents/MacOS/jmount").to_string_lossy(), "problem": aichan::problem(), "today": today, "last": last,
+           "log": data_dir().join("config/ai-log.jsonl").to_string_lossy()})
+}
 #[tauri::command]
 fn copy_text(text: String) {
     use std::io::Write;
@@ -1285,6 +1389,7 @@ const WINDOWS: &[(&str, &str, &str, f64, f64)] = &[
     ("remove",    "remove.html",       "Remove drive",       480.0, 560.0),
     ("setup",     "setup.html",        "Setup",              520.0, 560.0),
     ("key",       "key.html",          "Google sign-in key", 480.0, 420.0),
+    ("secret",    "secret.html",       "Password",           440.0, 320.0),
     ("share",     "share.html",        "Share",              480.0, 640.0),
     ("upload",    "upload.html",       "Upload",             540.0, 600.0),
 ];
@@ -1361,14 +1466,18 @@ fn main() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![get_state, toggle_mount, get_mount, save_mount, order_mounts, remove_mount, get_app, save_app,
-            save_google_key, wizard_signin, wizard_drives, wizard_folders, wizard_create, wizard_cancel, conn::conn_test, conn::conn_create, conn::conn_info, conn::conn_update, safe::safe_status, safe::safe_protect, choose_file, google_key_set, connect_and_open, share_info, share_change, open_url, setup_status, setup_action, setup_done, uninstall, show_me, refresh_mount, remove_check, disconnect_wait, clear_cache, get_history, reveal, clear_history, open_folder, copy_text, open_win, quit,
-            uploads::tpl_list, uploads::tpl_save, uploads::tpl_delete, uploads::tpl_try, uploads::part_save, uploads::part_delete, uploads::file_facts, uploads::name_examples, uploads::name_learn, uploads::name_read, uploads::pick_path, uploads::upload_targets, uploads::upload_dry_run, uploads::upload_start, uploads::upload_cancel])
+            save_google_key, wizard_signin, wizard_drives, wizard_folders, wizard_create, wizard_cancel, conn::conn_test, conn::conn_create, conn::conn_info, conn::conn_update, secrets::secret_prompt, secrets::secret_answer, safe::safe_status, safe::safe_protect, choose_file, google_key_set, connect_and_open, share_info, share_change, open_url, setup_status, setup_action, setup_done, uninstall, show_me, refresh_mount, remove_check, disconnect_wait, clear_cache, get_history, reveal, clear_history, open_folder, copy_text, open_win, quit,
+            uploads::tpl_list, uploads::tpl_save, uploads::tpl_delete, uploads::tpl_try, uploads::part_save, uploads::part_delete, uploads::file_facts, uploads::name_examples, uploads::name_learn, uploads::name_read, uploads::pick_path, uploads::upload_targets, uploads::upload_dry_run, uploads::upload_start, uploads::upload_cancel,
+            aichan::ai_pending, aichan::ai_decide, ai_info])
         .setup(|app| {
             ensure_dirs();
             ensure_rclone();
             let _ = APP.set(app.handle().clone());
             let _ = uploads::load_templates(); // seeds config/templates.json so the Finder menu can list templates at once
             qa_remove();
+            aichan::migrate(); // the old AI switch (true/false) becomes its level (ask/off)
+            actions::trash_tidy(); // copies kept for 30 days by template.delete / history.clear
+            aichan::apply(); // the AI door exists only while its level is ask or trusted
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             {   // Finder extension → jmount://… URLs
@@ -1421,6 +1530,8 @@ fn main() {
             let mut last_status: HashMap<String, String> = HashMap::new();
             let mut last_err = 0u64;
             let mut last_vpn = vpn_active();
+            let mut lan_tried: HashMap<String, Instant> = HashMap::new();
+            let mut lan_told: HashSet<String> = HashSet::new();
             thread::spawn(move || loop {
                 // VPN gate: stop gated mounts when the VPN drops, start wanted ones when it is back
                 let vpn = vpn_active();
@@ -1429,6 +1540,36 @@ fn main() {
                     if !wanted(&id) || !needs_vpn(&m) { continue; }
                     if !vpn && supervisor_running(&id) { let _ = std::fs::write(data_dir().join(format!("run/{id}.stop")), b""); }
                     if vpn && !supervisor_running(&id) { let _ = start_mount(&id, &m); }
+                }
+                // macOS blocks a server drive's rclone from the local network after an app update (supervise.sh reports it in
+                // run/<id>.lanblock): reconnect the drive so its supervisor belongs to this app copy, as the off/on toggle does
+                for m in load_all() {
+                    let id = m["id"].as_str().unwrap_or("").to_string();
+                    let flag = data_dir().join(format!("run/{id}.lanblock"));
+                    if !flag.exists() { continue; }
+                    if !supervisor_running(&id) { let _ = std::fs::remove_file(&flag); continue; }
+                    let name = m["name"].as_str().unwrap_or("").to_string();
+                    let (dirty, _) = cache_meta(&data_dir().join(format!("cache/{id}")));
+                    match lan_block_action(started_here(&id), dirty, lan_tried.get(&id).map(|t| t.elapsed().as_secs() as i64)) {
+                        LanAction::Reconnect => {
+                            lan_tried.insert(id.clone(), Instant::now());
+                            let _ = std::fs::remove_file(&flag);
+                            let mdir = m["dir"].as_str().unwrap_or("").to_string();
+                            thread::spawn(move || {
+                                // like the user's off/on; a slow disconnect must not leave the drive off
+                                let _ = stop_and_wait(&id, &mdir, "");
+                                for _ in 0..120 { if !supervisor_running(&id) { break; } thread::sleep(Duration::from_secs(1)); }
+                                want(&id, true);
+                                if let Some(m) = find(&id) { if !supervisor_running(&id) && start_mount(&id, &m).is_ok() {
+                                    notify("J-MOUNT", &format!("{name}: reconnected (needed after a J-MOUNT update)"));
+                                } }
+                            });
+                        }
+                        LanAction::TellUser => if lan_told.insert(id.clone()) {
+                            notify_always("J-MOUNT", &format!("{name}: macOS blocks J-MOUNT from the local network. Turn on J-MOUNT in System Settings → Privacy & Security → Local Network."));
+                        },
+                        LanAction::Wait => {}
+                    }
                 }
                 if vpn != last_vpn { notify("J-MOUNT", if vpn { "VPN connected: VPN-only drives are reconnecting" } else { "VPN disconnected: VPN-only drives are paused" }); last_vpn = vpn; }
                 let s = with_recent(snapshot());
@@ -1469,8 +1610,10 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running J-MOUNT");
+        .build(tauri::generate_context!())
+        .expect("error while running J-MOUNT")
+        // no AI socket outlives the app
+        .run(|_, e| if let tauri::RunEvent::Exit = e { aichan::stop(); });
 }
 
 #[cfg(test)]
@@ -1638,6 +1781,15 @@ mod tests {
         assert_eq!(parse_rfc3339("2024-02-29T12:00:00-05:00"), Some(1709226000));
         assert_eq!(parse_rfc3339("nonsense"), None);
     }
+    #[test] fn lan_block_decides_who_reconnects() {
+        assert_eq!(lan_block_action(false, 0, None), LanAction::Reconnect);
+        assert_eq!(lan_block_action(false, 0, Some(900)), LanAction::Reconnect);
+        assert_eq!(lan_block_action(false, 0, Some(899)), LanAction::Wait);
+        assert_eq!(lan_block_action(false, 3, None), LanAction::Wait);          // files waiting: never disconnect
+        assert_eq!(lan_block_action(true, 3, None), LanAction::Wait);
+        assert_eq!(lan_block_action(true, 0, None), LanAction::TellUser);       // own rclone blocked: permission is off
+        assert_eq!(lan_block_action(true, 0, Some(5000)), LanAction::TellUser);
+    }
     #[test] fn cache_meta_counts_waiting_files() {
         let d = std::env::temp_dir().join(format!("jm-cache-test-{}", std::process::id()));
         std::fs::create_dir_all(d.join("vfsMeta/a/b")).unwrap();
@@ -1684,13 +1836,16 @@ mod tests {
     #[test] fn json_is_written_whole_and_keeps_its_mode() {
         use std::os::unix::fs::PermissionsExt;
         let d = std::env::temp_dir().join(format!("jm-write-test-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap();
+        // write_json makes the data folder's config/ too: under a HOME of its own, never another test's or the real one
+        let _g = crate::actions::tests::HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("HOME", d.join("home"));
         let f = d.join("oauth.json");
         write_json(&f, &json!({"a": 1})).unwrap();
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
         write_json(&f, &json!({"a": 2})).unwrap();
         assert_eq!(read_json(&f).unwrap()["a"], 2);
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no temporary file is left behind");
+        assert_eq!(std::fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().file_name() != "home").count(), 1, "no temporary file is left behind");
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
