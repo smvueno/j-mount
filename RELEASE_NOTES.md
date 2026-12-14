@@ -1,3 +1,16 @@
+# v0.1.5: new licence (free to use, not to sell)
+
+## Changed
+
+- J-MOUNT is now under the MIT licence with the Commons Clause. It is still free to use, change and share, also at
+  work, with credit to Jens Madsen. Nobody else may sell it or charge for installing, hosting or supporting it without
+  a deal with Jens Madsen. Every earlier version on this page now carries the same licence. The plain-words table is in
+  the README.
+- rclone inside the app, with our small changes to it, stays under rclone's own MIT licence.
+
+Nothing else changed since v0.1.4. To update: quit J-MOUNT (your drives stay connected), replace the app with this one,
+start it.
+
 # v0.1.4: AI on this Mac can use J-MOUNT
 
 ## New
