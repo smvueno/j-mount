@@ -72,8 +72,11 @@ and may hang out below (the see-through window behind it grows, the panel does n
 - Drive row: status dot (green connected, orange waiting, red problem, grey off), name, switch. A small second line
   appears only when there is something to say: a problem, waiting, or a cache ("3.2 GB cached · frees in 1 h 40 min").
   Clicking the name opens the drive in Finder. A "…" appears on hover with everything else for that drive.
-- Order: problems, waiting, connected, off. With many drives the ones that are off fold into one line that opens in
-  place. With very many a search field appears and also finds drives that are off. No pagination. The list scrolls.
+- Order: the user's own (user 2026-12-14). A drive never moves because of what it is doing (connecting, a problem, off);
+  the dot and the second line show that. Drag a row up or down to move it; the order is kept in mounts.json, so the
+  Finder menu and the other windows follow it. A drag never counts as a click. With many drives the ones that are off
+  fold into one line that opens in place; which ones fold is decided when the panel opens, so a switch does not move a
+  row either. With very many a search field appears and also finds drives that are off. No pagination. The list scrolls.
 - Activity is always at the bottom. One status row: "Up to date" or "Uploading N files · time left" on the left, "All
   activity" on the right. Under it the moving files, newest on top, growing to a few rows and then scrolling, and
   shrinking as files leave. A finished file stays at 100% for a few seconds, then fades out, also one that was done

@@ -595,6 +595,17 @@ fn save_mount(id: String, name: String, settings: Value) -> Result<(), String> {
     write_json(&mounts_file(), &json!(all))
 }
 
+/// The order the user dragged the drives into. Only the order changes: every entry is kept as it is, an id that is not
+/// in `ids` (a drive added meanwhile) keeps its place after the ones that are, an unknown id is ignored.
+#[tauri::command]
+fn order_mounts(ids: Vec<String>) -> Result<(), String> {
+    let all = load_all();
+    let pos = |m: &Value| ids.iter().position(|i| m["id"] == i.as_str()).unwrap_or(usize::MAX);
+    let mut keyed: Vec<(usize, usize, Value)> = all.into_iter().enumerate().map(|(n, m)| (pos(&m), n, m)).collect();
+    keyed.sort_by_key(|(p, n, _)| (*p, *n));
+    write_json(&mounts_file(), &json!(keyed.into_iter().map(|(_, _, m)| m).collect::<Vec<_>>()))
+}
+
 /// Everything that decides whether removing a mount is safe. Removal NEVER touches the cloud:
 /// it only edits J-MOUNT's list, removes the EMPTY local mount folder, the local cache and the saved login.
 fn remove_check_inner(id: &str) -> Result<Value, String> {
@@ -1349,7 +1360,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![get_state, toggle_mount, get_mount, save_mount, remove_mount, get_app, save_app,
+        .invoke_handler(tauri::generate_handler![get_state, toggle_mount, get_mount, save_mount, order_mounts, remove_mount, get_app, save_app,
             save_google_key, wizard_signin, wizard_drives, wizard_folders, wizard_create, wizard_cancel, conn::conn_test, conn::conn_create, conn::conn_info, conn::conn_update, safe::safe_status, safe::safe_protect, choose_file, google_key_set, connect_and_open, share_info, share_change, open_url, setup_status, setup_action, setup_done, uninstall, show_me, refresh_mount, remove_check, disconnect_wait, clear_cache, get_history, reveal, clear_history, open_folder, copy_text, open_win, quit,
             uploads::tpl_list, uploads::tpl_save, uploads::tpl_delete, uploads::tpl_try, uploads::part_save, uploads::part_delete, uploads::file_facts, uploads::name_examples, uploads::name_learn, uploads::name_read, uploads::pick_path, uploads::upload_targets, uploads::upload_dry_run, uploads::upload_start, uploads::upload_cancel])
         .setup(|app| {
@@ -1522,6 +1533,21 @@ mod tests {
         assert_eq!(std::fs::read(&dst).unwrap(), b"two");
         assert_eq!(std::io::read_to_string(running).unwrap(), "one", "the old file stays whole for whoever has it open");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// Dragging drives into a new order keeps every entry whole; a drive the panel did not know of stays at the end.
+    /// Sandbox HOME, so it runs on its own: cargo test e2e_order_mounts -- --ignored
+    #[test] #[ignore] fn e2e_order_mounts() {
+        let home = std::env::temp_dir().canonicalize().unwrap().join(format!("jm-order-{}", std::process::id()));
+        std::env::set_var("HOME", &home); ensure_dirs();
+        write_json(&mounts_file(), &json!([{"id": "m1", "name": "A", "dir": "/x/A", "remote": "r1", "settings": {"cacheMaxGB": 5}},
+            {"id": "m2", "name": "B", "dir": "/x/B", "remote": "r2"}, {"id": "m3", "name": "C", "dir": "/x/C", "remote": "r3"},
+            {"id": "m4", "name": "D", "dir": "/x/D", "remote": "r4"}])).unwrap();
+        order_mounts(vec!["m3".into(), "nope".into(), "m1".into(), "m2".into()]).unwrap();
+        let got = read_json(&mounts_file()).unwrap();
+        let ids: Vec<&str> = got.as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["m3", "m1", "m2", "m4"]);
+        assert_eq!((got[1]["remote"].as_str(), got[1]["settings"]["cacheMaxGB"].as_u64()), (Some("r1"), Some(5)));
+        let _ = std::fs::remove_dir_all(&home);
     }
     /// Clear cache for real, in a sandbox: HOME points at a temp folder, the "drive" is a local folder (no network, no
     /// Google Drive, none of the user's drives). Mounts over NFS like the app does.

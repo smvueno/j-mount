@@ -1,3 +1,19 @@
+# v0.1.3: drives keep their place; drag to reorder
+
+## Changed
+
+- Drives in the menu-bar panel no longer jump around while they connect, show a problem or are switched off. They stay
+  in your order; the coloured dot and the small line under the name show what each drive is doing.
+- Drag a drive up or down in the panel to put it where you want it. The order is saved.
+- With more than eight drives, the ones that are off fold into one line. That is now decided when you open the panel,
+  so switching a drive off or on does not move it.
+
+To update: quit J-MOUNT (your drives stay connected), replace the app with this one, start it.
+
+## Not verified yet
+
+- Scrolling the list while dragging a drive past the eighth row.
+
 # v0.1.2: server drives recover from "Server connections interrupted"
 
 ## Fixed

@@ -16,7 +16,10 @@ header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
 #jm-ov{background:none}body:has(#jm-ov) .shell{filter:brightness(.65)}
 /* drives: the only part that scrolls */
 #drives{overflow-y:auto;padding:0 16px;max-height:288px}   /* eight rows; with the activity part the panel stays under 600 */
-.d{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 0}
+.d{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 0;-webkit-user-select:none;user-select:none}
+/* dragging a drive to a new place: the row lifts and follows the pointer, the others make room */
+.d.drag{position:relative;z-index:2;background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:8px;cursor:grabbing}
+#drives.dragging{cursor:grabbing}
 .d .t{flex:1;min-width:0}
 .d .n,.fl .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d small{display:block;font-size:11px;color:var(--mut)}.d small.bad{color:var(--err)}
@@ -52,21 +55,24 @@ header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
 const WIDTH=320, MAX_H=600, FOLD_OVER=8, SEARCH_OVER=25;   // fold drives that are off above 8 drives; search above 25
 const DOTS=$("more").innerHTML;
 const sub={connecting:"Connecting…",offline:"Offline, uploads waiting",error:"Not responding, restarting",vpn:"Waiting for VPN"};
-const rank=m=>m.status==="error"?0:m.status==="disconnected"?3:m.status==="connected"?2:1;   // problems, waiting, connected, off
-let state=null, busy={}, openOff=false, query="", lastD="", lastA="", panelH=0;
+let state=null, foldIds=null, dragging=null, busy={}, openOff=false, query="", lastD="", lastA="", panelH=0;
 const isOn=m=>busy[m.id]??(m.status!=="disconnected");
 
 function driveRow(m){const c=cacheText(m,!sub[m.status]), s=[sub[m.status],c].filter(Boolean).join(" · ");
-  return `<div class="d ${isOn(m)?"":"off"}" data-id="${esc(m.id)}"><span class="dot ${m.status==="vpn"?"vpn-wait":esc(m.status)}"></span>
+  return `<div class="d ${isOn(m)?"":"off"}" data-id="${esc(m.id)}" data-g="${foldIds&&foldIds.has(m.id)?"f":"m"}"><span class="dot ${m.status==="vpn"?"vpn-wait":esc(m.status)}"></span>
     <div class="t" title="Open in Finder"><div class="n">${esc(m.name)}</div>${s?`<small class="${m.status==="error"?"bad":""}" title="${esc(m.lastError)}">${s}</small>`:""}</div>
     <button class="ib mo" title="More" aria-haspopup="menu">${DOTS}</button><input type="checkbox" class="sw" title="${isOn(m)?"Disconnect":"Connect"}" ${isOn(m)?"checked":""}></div>`}
+// Drives stay in the order the user gave them (dragging a row), whatever they are doing. Which drives sit in the fold is
+// decided when the panel opens, so switching one on or off does not move it either.
 function renderDrives(){
-  const all=state.mounts.map((m,i)=>[m,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]);
+  if(dragging) return;
+  const all=state.mounts, key=all.map(m=>m.id).join("/");
+  if(!foldIds||foldIds.key!==key){foldIds=new Set(all.length>FOLD_OVER?all.filter(m=>!isOn(m)).map(m=>m.id):[]); foldIds.key=key}
   const search=all.length>SEARCH_OVER; $("searchwrap").hidden=!search; const q=search?query:"";
   let h;
   if(!all.length) h=`<div class="empty">No drives yet. Click + to add one.</div>`;
   else if(q) h=all.filter(m=>m.name.toLowerCase().includes(q)).map(driveRow).join("")||`<div class="empty">No drive with that name</div>`;
-  else{const off=all.length>FOLD_OVER?all.filter(m=>!isOn(m)):[];
+  else{const off=all.filter(m=>foldIds.has(m.id));
     h=all.filter(m=>!off.includes(m)).map(driveRow).join("");
     if(off.length>1) h+=`<div class="fold ${openOff?"open":""}"><b>›</b><span>${off.length} drives are off</span></div>`+(openOff?off.map(driveRow).join(""):"");
     else h+=off.map(driveRow).join("")}
@@ -100,7 +106,11 @@ function renderAct(){
   // a small file is often done before we ever saw it moving: it gets its ✓ all the same
   for(const t of state.recent||[]){const k=keyOf(t); if(!live.has(k)&&!rows.has(k)) tick(k,add(k,t))}
 }
-function render(s){ if(s) state=s; if(!state) return; renderDrives(); renderAct(); fitPanel(); }
+// a status that was read before a new order was saved must not put the old order back for a moment
+let held=null;
+function render(s){ if(s&&held&&Date.now()<held.until){const at=id=>{const i=held.ids.indexOf(id);return i<0?1e9:i};
+    s.mounts=(s.mounts||[]).map((m,i)=>[m,i]).sort((a,b)=>at(a[0].id)-at(b[0].id)||a[1]-b[1]).map(x=>x[0])}
+  if(s) state=s; if(!state) return; renderDrives(); renderAct(); fitPanel(); }
 
 // The window is as tall as the panel (up to MAX_H). A menu or question that needs more gets `room`: only the see-through
 // window grows, the panel you see keeps its size.
@@ -134,6 +144,35 @@ $("drives").addEventListener("click",e=>{
 $("drives").addEventListener("change",async e=>{const i=e.target.closest(".sw"); if(!i) return; const id=i.closest(".d").dataset.id;
   busy[id]=i.checked; setTimeout(()=>{delete busy[id];render()},8000);
   try{await invoke("toggle_mount",{id,on:i.checked})}catch(err){delete busy[id];render()}});
+// Drag a row to move the drive. Only rows of the same part (the list, or the opened fold) trade places. A drag never
+// becomes a click: the switch, "…" and opening in Finder only react to a plain click.
+let press=null, noClick=false;
+$("drives").addEventListener("pointerdown",e=>{const row=e.target.closest(".d");
+  if(e.button!==0||!row||e.target.closest(".sw,.mo")||$("drives").querySelectorAll(".d").length<2) return;
+  press={row,y:e.clientY,id:e.pointerId}});
+$("drives").addEventListener("pointermove",e=>{if(!press||e.pointerId!==press.id) return; const box=$("drives");
+  if(!dragging){if(Math.abs(e.clientY-press.y)<5) return;
+    dragging={row:press.row,grab:press.y-press.row.getBoundingClientRect().top,before:ids()}; box.setPointerCapture(e.pointerId);
+    press.row.classList.add("drag"); box.classList.add("dragging"); hideMenu()}
+  const row=dragging.row, b=box.getBoundingClientRect();
+  if(e.clientY<b.top+16) box.scrollTop-=8; else if(e.clientY>b.bottom-16) box.scrollTop+=8;   // near an edge: scroll
+  const peers=[...box.querySelectorAll(`.d[data-g="${row.dataset.g}"]`)].filter(r=>r!==row);
+  const after=peers.filter(r=>{const q=r.getBoundingClientRect(); return e.clientY>q.top+q.height/2}).pop();
+  if(after&&row.previousElementSibling!==after) after.after(row); else if(!after&&peers[0]&&row.nextElementSibling!==peers[0]) peers[0].before(row);
+  row.style.transform="none"; const top=row.getBoundingClientRect().top;
+  row.style.transform=`translateY(${e.clientY-dragging.grab-top}px)`});
+const ids=()=>[...$("drives").querySelectorAll(".d")].map(r=>r.dataset.id);
+function endDrag(){press=null; if(!dragging) return; const d=dragging; dragging=null;
+  d.row.classList.remove("drag"); d.row.style.transform=""; $("drives").classList.remove("dragging");
+  noClick=true; setTimeout(()=>noClick=false,0);
+  const now=ids(); if(now.join("/")===d.before.join("/")) return;
+  // the rows shown take the places they had in the full list; drives not shown (folded, or not found) stay where they are
+  const shown=new Set(now), byId=new Map(state.mounts.map(m=>[m.id,m])); let k=0;
+  state.mounts=state.mounts.map(m=>shown.has(m.id)?byId.get(now[k++]):m);
+  held={ids:state.mounts.map(m=>m.id),until:Date.now()+4000};
+  lastD=""; render(); invoke("order_mounts",{ids:state.mounts.map(m=>m.id)}).catch(()=>invoke("get_state").then(render))}
+$("drives").addEventListener("pointerup",endDrag); $("drives").addEventListener("pointercancel",endDrag);
+$("drives").addEventListener("click",e=>{if(noClick){e.stopPropagation();e.preventDefault()}},true);
 $("drives").addEventListener("contextmenu",e=>{const row=e.target.closest(".d"); if(row) driveMenu(e,row)});
 $("q").oninput=()=>{query=$("q").value.trim().toLowerCase();render()};
 $("act").onclick=()=>openWin("activity",(state&&((state.transfers||[]).length||(state.queued||[]).length))?"tab=now":"tab=history");
@@ -141,7 +180,7 @@ $("add").onclick=()=>openWin("add");
 $("more").onclick=e=>{const r=$("more").getBoundingClientRect(); e.stopPropagation();
   menu(e,[["Settings…",()=>openWin("settings")],["Activity",()=>openWin("activity","tab=now")],null,["Quit J-MOUNT",quit]],r.right-190,r.bottom+2,"more")};
 // from the menu-bar icon: the panel was hidden (an open menu must not be there next time), or its right-click menu chose Quit
-listen("panel",e=>{hideMenu(); if(e.payload==="quit") quit()});
+listen("panel",e=>{hideMenu(); foldIds=null; if(e.payload==="quit") quit(); else render()});
 async function quit(){const n=state&&state.totals?state.totals.uploading+state.totals.queued:0, keep=!state||state.keepOnQuit!==false;
   const msg=keep?(n?`${n} file(s) are still uploading. They continue in the background and your drives stay connected. Quit J-MOUNT?`:"Quit J-MOUNT? Your drives stay connected.")
     :(n?`${n} file(s) are still uploading. Quitting disconnects your drives now. These files are kept safe on this Mac and finish uploading the next time you connect. Quit J-MOUNT?`:"Quit J-MOUNT? Your drives will be disconnected.");
