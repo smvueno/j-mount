@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>promo: add-drive</title>
+<link rel="stylesheet" href="../../../ui/app.css"><link rel="stylesheet" href="../common.css">
+<style>
+#stage{width:880px;height:720px}
+.center{position:absolute;left:0;right:0;top:46px;display:flex;justify-content:center;pointer-events:none}
+.center .win{position:relative;width:500px;transform:scale(1.04);transform-origin:50% 0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 8px 10px;text-align:center;font-weight:500}
+.tile.hot{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--card))}
+.tile .ic{width:34px;height:34px;border-radius:9px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px}
+.tile small{display:block;color:var(--mut);font-size:11px;font-weight:400}
+.f .rt{width:272px}.f .rt small{margin-top:4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--bg);width:fit-content}.seg span{padding:4px 14px;border-radius:999px}.seg .on{background:var(--acc);color:#fff}
+#panelbox{position:absolute;left:520px;top:34px;transform-origin:92% 0}
+#panelbox .shell{transform:scale(1.12);transform-origin:100% 0}
+#ff{left:40px;top:78px;width:470px;height:330px;display:flex;flex-direction:column}
+#ff .body{display:flex;flex:1;min-height:0}#ff .sidebar{width:130px}
+#ff .grid{flex:1;padding:18px 12px;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:98px;gap:6px;align-content:start;background:#fff}
+#ff .it{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px}#ff .it i{display:block;width:56px;height:46px}
+#cap{position:absolute;left:0;right:0;bottom:26px;display:flex;justify-content:center;pointer-events:none}
+#cap div{position:absolute;bottom:0;background:rgba(255,255,255,.82);backdrop-filter:blur(14px);border-radius:999px;padding:9px 20px;font-size:16px;font-weight:600;color:#1d1d1f;box-shadow:0 4px 18px rgba(0,0,0,.12);white-space:nowrap}
+#cap b{color:var(--acc);margin-right:8px}
+</style></head><body><div id="stage">
+<div id="mbwrap"></div>
+<div class="center"><div id="winp"><div class="win" id="win"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Add drive</div>
+ <div class="wc" style="padding:18px 18px 18px">
+  <div id="pick"><h1>Add drive</h1><div class="hint">What do you want to connect?</div>
+   <div class="tiles">
+    <div class="tile"><div class="ic" style="background:var(--acc)">G</div>Google Drive</div>
+    <div class="tile" id="t_sftp"><div class="ic" style="background:var(--ok)">⌁</div>SFTP (SSH)<small>For servers you reach with SSH</small></div>
+    <div class="tile"><div class="ic" style="background:var(--warn)">↕</div>FTP<small>Older file servers</small></div>
+    <div class="tile"><div class="ic" style="background:var(--acc)">W</div>WebDAV<small>Nextcloud, ownCloud, SharePoint</small></div>
+    <div class="tile"><div class="ic" style="background:var(--mut)">▦</div>Windows share (SMB)<small>A shared folder on a PC or NAS</small></div></div></div>
+  <div id="form"><h1>SFTP (SSH)</h1><div class="hint">Fill in the details of the drive.</div>
+   <div class="card" style="margin-top:10px">
+    <div class="f"><label>Name</label><div class="rt"><div class="inp" id="f_name"></div><small>How it will appear in Finder</small></div></div>
+    <div class="f"><label>Server</label><div class="rt"><div class="inp" id="f_srv"></div></div></div>
+    <div class="f"><label>Port</label><div class="rt"><div class="inp sel"><span>22 · standard</span><svg width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="#888" stroke-width="1.5" stroke-linecap="round"/></svg></div></div></div>
+    <div class="f"><label>User name</label><div class="rt"><div class="inp" id="f_usr"></div></div></div>
+    <div class="f"><label>Sign in with</label><div class="rt"><div class="seg"><span class="on">Password</span><span>Key file</span></div></div></div>
+    <div class="f"><label>Password</label><div class="rt"><div class="inp pw" id="f_pw"></div><small>Saved on this Mac only, scrambled.</small></div></div>
+    <div class="f"><label>Folder on the server</label><div class="rt"><div class="inp"></div><small>Leave empty for your home folder.</small></div></div></div>
+   <div class="bar" style="margin-top:14px"><button>Back</button><span style="flex:1"></span><button>Cancel</button><button class="p" id="b_go">Connect</button></div></div>
+ </div></div></div></div>
+<div class="win" id="ff"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Studio NAS</div><div class="body"><div class="sidebar"><h6>Favorites</h6><div class="s"><span class="sq" style="background:#3b9cf0"></span>Applications</div><div class="s"><span class="sq"></span>Desktop</div><div class="s"><span class="sq"></span>Documents</div><h6>Locations</h6><div class="s"><span class="sq" style="background:#8e8e93"></span>Photo Archive</div><div class="s"><span class="sq" style="background:#8e8e93"></span>Office server</div><div class="s sel"><span class="sq" style="background:#8e8e93"></span>Studio NAS</div></div>
+ <div class="grid"></div></div></div>
+<div id="panelbox"></div>
+<div id="cap"><div id="c1"><b>1</b>Pick what to connect</div><div id="c2"><b>2</b>Fill in the details</div><div id="c3"><b>3</b>It shows up in Finder, ready to use</div></div>
+</div>
+<script src="../common.js"></script><script>
+window.META={w:880,h:720,dur:11000,poster:8800,gif:740,mp4s:1.25};
+const stage=$("stage");
+$("mbwrap").innerHTML=menubarHTML("Finder",["File","Edit","View","Go","Window","Help"],"Mon 14 Dec&nbsp;&nbsp;10:44");
+$("panelbox").innerHTML=panelHTML([{id:"a",name:"Photo Archive"},{id:"b",name:"Office server"},{id:"c",name:"Studio NAS"}],{act:false});
+$('ff').querySelector('.grid').innerHTML=['Projects','Photos','Backups','Archive','Contracts','2026'].map(n=>`<div class="it"><i>${FOLDER}</i>${n}</div>`).join('');
+const pb=$("panelbox"), win=$("win"), pick=$("pick"), form=$("form"), wcw=win.querySelector(".wc");
+const rc=e=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
+// measure both screens: window heights (unzoomed px) and cursor targets
+const Z=1.12; form.style.display="block";pick.style.display="none";const goPos=rc($("b_go")), HF=win.offsetHeight;
+form.style.display="none";pick.style.display="block";const tilePos=rc($("t_sftp")), HP=win.offsetHeight;
+const ic=$("jmicon").getBoundingClientRect(), IX=ic.left+ic.width/2, IY=ic.top+ic.height/2;
+let cursor;
+const SERVER="nas.example.com";
+function scene(t){
+  if(!cursor)cursor=makeCursor(stage,[{t:700,x:640,y:330},{t:1800,x:tilePos[0],y:tilePos[1],c:true},{t:5500,x:goPos[0],y:goPos[1],c:true},{t:7500,x:IX,y:IY,c:true}]);
+  pop($('winp'),t,500,6900,380);pop($('ff'),t,9000,10200,420);
+  const sw2=E(t,2000,2300); pick.style.display=sw2<.5?"block":"none";form.style.display=sw2<.5?"none":"block";
+  wcw.style.opacity=sw2<.5?1-sw2*2:(sw2-.5)*2;
+  win.style.height=(lerp(HP,HF,sw2))+"px";
+  $("t_sftp").classList.toggle("hot",t>1500&&t<2100);
+  const cr=`<span class="cr"></span>`, act=(a,b)=>t>=a&&t<b+300;
+  $("f_name").innerHTML=typed("Studio NAS",t,2500,16)+(act(2400,3100)?cr:"");
+  $("f_srv").innerHTML=typed(SERVER,t,3200,22)+(act(3150,3900)?cr:"");
+  $("f_usr").innerHTML=typed("photos",t,4000,14)+(act(3950,4450)?cr:"");
+  $("f_pw").innerHTML="•".repeat(Math.floor(clamp((t-4550)/1000*12,0,11)))+(act(4500,5000)?cr:"");
+  ["f_name","f_srv","f_usr","f_pw"].forEach((id,i)=>$(id).classList.toggle("focus",[[2400,3150],[3150,3950],[3950,4500],[4500,5050]][i][0]<=t&&t<[[2400,3150],[3150,3950],[3950,4500],[4500,5050]][i][1]));
+  const testing=t>=5560&&t<6600; const go=$("b_go");go.textContent=testing?"Testing…":"Connect";go.classList.toggle("hot",t>5450&&t<5700);go.classList.toggle("press",t>5560&&t<5700);go.disabled=testing;go.style.opacity=testing?.7:1;
+  // panel
+  const open=O(t,7560,7900), close=E(t,10200,10550), o=open*(1-close);
+  put(pb,o,0,(1-open)*-14-close*10,1-(1-o)*.04);
+  $("jmicon").style.background=t>7560&&t<10400?"rgba(0,0,0,.16)":"transparent";
+  drive("a",1,"3.2 GB cached");drive("b",1,"2.0 GB cached");
+  const row=$("d_c"), ap=O(t,7950,8300); row.style.opacity=ap;row.style.transform=`translateY(${(1-ap)*8}px)`;
+  const conn=t<9300; drive("c",E(t,8300,8550)<.5?0:1,conn?"Connecting…":"",conn?"var(--warn)":null);
+  if(conn)row.querySelector(".dot").style.opacity=.55+.45*Math.cos((t-8300)/230);
+  row.style.background=t>7950&&t<9800?`color-mix(in srgb,var(--acc) ${Math.round(10*(1-P(t,9300,9800)))}%,transparent)`:"transparent";
+  sw(row.querySelector(".sw2"),E(t,8250,8500));
+  const cap=(id,a,b)=>{const k=O(t,a,a+300)*(1-E(t,b,b+250));put($(id),k,0,(1-O(t,a,a+300))*8,1)};
+  cap("c1",700,2200);cap("c2",2500,5400);cap("c3",8000,10200);
+  cursor(t);
+}
+ready().then(()=>{window.READY=true;scene(0)});
+</script></body></html>

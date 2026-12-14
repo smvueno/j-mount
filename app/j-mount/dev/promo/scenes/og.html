@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>promo: og image (and social preview with ?social)</title>
+<link rel="stylesheet" href="../../../ui/app.css"><link rel="stylesheet" href="../common.css">
+<style>
+#in{position:absolute;left:0;top:0;width:1200px;height:630px;transform-origin:0 0}
+.txt{position:absolute;left:76px;top:92px;width:600px}
+.txt img{width:104px;height:104px;border-radius:24px;display:block;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.txt h1{font-size:92px;letter-spacing:.03em;margin:22px 0 10px;line-height:1;font-weight:800;color:#111}
+.txt .tag{font-size:40px;font-weight:650;line-height:1.2;color:#1d1d1f;max-width:590px}
+.txt .sub{font-size:22px;color:#4b4b52;margin-top:18px}
+.by{position:absolute;left:76px;bottom:44px;font-size:24px;color:#2c2c30;font-weight:600}
+.by span{color:#5c5c63;font-weight:500}
+#pb{position:absolute;left:728px;top:118px}
+#pb .shell{transform:scale(1.4);transform-origin:0 0}
+</style></head><body><div id="stage"><div id="in">
+ <div class="txt"><img src="../../../../../site/img/icon.png" alt=""><h1>J-MOUNT</h1>
+  <div class="tag">Your cloud drives in Finder. Hand them to your AI.</div>
+  <div class="sub">Google Drive, SFTP, FTP, WebDAV, SMB. Free for Mac.</div></div>
+ <div class="by">by Jens Madsen <span>· Apple Silicon · macOS 15</span></div>
+ <div id="pb"></div></div></div>
+<script src="../common.js"></script><script>
+const SOC=location.search.includes("social");
+window.META={w:SOC?1280:1200,h:SOC?640:630,dur:1000,still:true,poster:0,
+  out:SOC?[{w:1280,h:640,path:"docs/screenshots/promo/social-preview.png"}]:[{w:1200,h:630,path:"site/img/og-image.png"}]};
+$("stage").style.cssText=`width:${META.w}px;height:${META.h}px`;
+const k=Math.min(META.w/1200,META.h/630);$("in").style.transform=`translate(${(META.w-1200*k)/2}px,${(META.h-630*k)/2}px) scale(${k})`;
+$("pb").innerHTML=panelHTML([{id:"a",name:"Photo Archive"},{id:"b",name:"Studio NAS"},{id:"c",name:"Weddings 2024"},{id:"d",name:"Backups"}]);
+function scene(){
+  drive("a",1,"3.2 GB cached");drive("b",1,"2.0 GB cached");drive("c",1,"");drive("d",0,"");
+  $("ahead").textContent="Moving 3 files · 9 s left";$("abar").querySelector("i").style.width="58%";
+  $("alist").innerHTML=fileRow("↓","DSC04212.ARW","78%")+fileRow("↑","DSC04211.ARW","100%",1)+fileRow("↑","IMG_0412.HEIC","41%");
+}
+ready().then(()=>{window.READY=true;scene()});
+</script></body></html>

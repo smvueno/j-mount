@@ -4,25 +4,90 @@
 
 <h1 align="center">J-MOUNT</h1>
 
-<p align="center"><b>Your cloud drives and servers in Finder. Light, no kernel extension, built on rclone.</b></p>
+<p align="center"><b>Your cloud drives and servers in Finder, and in your AI's hands.</b><br>
+Google Drive, SFTP, FTP, WebDAV and Windows shares as normal folders on your Mac. Light, no kernel extension, built on rclone.
+Then let Claude or any AI agent add drives, upload and share for you. Safely.</p>
 
 <p align="center">
   <a href="https://github.com/smvueno/j-mount/releases/latest"><b>Download</b></a> ·
-  <a href="#bring-your-own-keys">Bring your own keys</a> ·
+  <a href="https://smvueno.github.io/j-mount/">Web page</a> ·
+  <a href="#for-your-ai-hand-it-your-drives">Connect your AI</a> ·
   <a href="#security">Security</a> ·
   <a href="#support-the-project">Support</a>
 </p>
 
 <p align="center">
-  <a href="https://ko-fi.com/G7Z52CBZU3"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+  <img src="docs/screenshots/promo/hero.gif" width="860" alt="The J-MOUNT panel drops down from the macOS menu bar: drives with switches, files moving, a drive switched on.">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/panel.png" width="300" alt="The J-MOUNT menu-bar panel with four drives and two files moving">
-  <img src="docs/screenshots/add-drive.png" width="440" alt="The Add drive window: Google Drive, SFTP, FTP, WebDAV and Windows share">
+  <a href="https://ko-fi.com/jensmadsen"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
 </p>
 
-## What it is
+## For you: your drives, right in Finder
+
+J-MOUNT is a small menu-bar app for macOS. It puts Google Drive, SFTP, FTP, WebDAV and Windows shares (SMB)
+in Finder as normal folders, under `~/Mounts`. Files are downloaded when you open them and uploaded when you
+copy them in. Free to use and share. Apple Silicon, macOS 15 tested.
+
+- **Fast.** Folders are remembered and opened files stay close, so big, deep folders browse quickly.
+- **Connects more.** Finder has no SFTP and cannot write over FTP. Here they are all normal folders.
+- **Light.** One small menu-bar app, no kernel extension, no macFUSE, nothing else to install.
+- **Your cache, your rules.** Set the size, how long unused files stay, and clear it with one click.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/screenshots/promo/add-drive.gif" alt="The Add drive window: choose SFTP, fill in the server, connect, and the drive appears in the panel."><br><sub><b>Add a drive</b> in a minute. The connection is tested first.</sub></td>
+<td width="33%"><img src="docs/screenshots/promo/templates.gif" alt="The upload templates window builds a path of folders from name parts such as Clients, Year and Session name."><br><sub><b>Upload templates</b> build the folders for you.</sub></td>
+<td width="33%"><img src="docs/screenshots/promo/finder-share.gif" alt="A Finder window of a mounted drive. Right-click a folder, choose J-MOUNT, Copy link."><br><sub><b>Right-click in Finder</b> to copy a link or share.</sub></td>
+</tr>
+</table>
+
+## For your AI: hand it your drives
+
+J-MOUNT has a built-in local MCP server. Tell an AI agent what you want in plain words: it can add and connect drives,
+upload with your templates, make share links and read the status and logs. I tested it with Claude Code. Any MCP
+client that can start a local program should work. Connect Claude Code once:
+
+```sh
+claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp
+```
+
+The agent sees only three tools (status, help, do), so your tool list stays short. AI access is off until you
+switch it on in App settings. Details: [docs/ai-tool.md](docs/ai-tool.md).
+
+<p align="center">
+  <img src="docs/screenshots/promo/ai-chat.gif" width="640" alt="An AI agent chat: the user asks to connect a NAS, upload today's shoot with a template and make a view-only link. The agent runs the steps and answers with the link.">
+</p>
+
+## You stay in control
+
+- **It never sees your passwords.** J-MOUNT asks you in its own window. The AI only learns that a password is kept.
+- **It asks before risky things.** Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode, every change.
+- **Only on your Mac.** No network port, no cloud, no account. Off until you switch it on.
+- **Everything is logged.** You see what each AI did, when, and what you allowed. It can never delete files on a drive.
+- Away from the Mac? A question waits in the panel for 24 hours.
+
+<p align="center">
+  <img src="docs/screenshots/promo/control.gif" width="640" alt="J-MOUNT asks whether an AI agent may add a drive, opens its own password window, and lists the question in the panel as waiting for you.">
+</p>
+
+## Made by Jens Madsen
+
+<img src="docs/screenshots/jens.png" width="96" align="left" alt="Jens Madsen">
+Hi, I'm Jens. I'm a photographer who builds free tools in my spare time. I made J-MOUNT because I needed it every day.
+[ko-fi.com/jensmadsen](https://ko-fi.com/jensmadsen) · [github.com/smvueno](https://github.com/smvueno)
+<br clear="left">
+
+## For businesses
+
+Using J-MOUNT in your own company is free. Selling it, bundling it, or charging clients for installing, hosting or
+supporting it needs a commercial licence. Good deals are welcome:
+[email Jens](mailto:jens@phototaiken.com?subject=J-MOUNT%20commercial%20licence).
+
+## In more detail
+
+### What it is
 
 J-MOUNT is a small menu-bar app for macOS. It puts Google Drive, SFTP, FTP, WebDAV and Windows shares (SMB)
 in Finder as normal folders, under `~/Mounts`. Files are downloaded when you open them and uploaded when you
@@ -188,7 +253,7 @@ every month, and that is what keeps the work going. If J-MOUNT saves you some tr
 working on it. No pressure at all. The app is free either way, and a bug report is a great gift too.
 
 <p align="center">
-  <a href="https://ko-fi.com/G7Z52CBZU3"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
+  <a href="https://ko-fi.com/jensmadsen"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
 </p>
 
 <p align="center">Ko-fi takes cards and PayPal, once or monthly, and you need no account. <a href="https://paypal.me/smvueno">PayPal directly</a> works too.</p>
@@ -226,4 +291,4 @@ Free to use, change and share. Not free to sell. In plain words:
 
 The legal text is in [LICENSE](LICENSE) (MIT with the Commons Clause). Copyright (c) 2026 Jens Madsen. The programs J-MOUNT ships with, such as rclone, keep their own licences ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
 
-**Want to sell it or build a paid service on it?** Good deals are welcome. [Open an issue](https://github.com/smvueno/j-mount/issues/new) titled "Commercial licence" and Jens Madsen will get in touch.
+**Want to sell it or build a paid service on it?** Good deals are welcome. [Email Jens Madsen](mailto:jens@phototaiken.com?subject=J-MOUNT%20commercial%20licence).

@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>promo: control</title>
+<link rel="stylesheet" href="../../../ui/app.css"><link rel="stylesheet" href="../common.css">
+<style>
+#stage{width:1000px;height:620px}
+.center{position:absolute;left:0;right:0;top:92px;display:flex;justify-content:center;pointer-events:none}
+.center .win{position:relative;transform:scale(1.3);transform-origin:50% 0}
+#dlg{width:360px}
+#dlg .wc{padding:16px}
+#dlg .h{display:flex;gap:10px;align-items:flex-start}
+#dlg .ic{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;background:var(--acc);color:#fff}
+#dlg .m{white-space:pre-line;flex:1}
+#dlg .b{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#dlg .b button{padding:6px 14px;background:var(--bg)}#dlg .b button.ok{background:var(--acc);border-color:var(--acc);color:#fff}
+#pw{padding:10px 12px}#pw label{display:block;font-weight:600;margin-bottom:4px}
+#pwin{width:470px}
+#panelbox{position:absolute;left:640px;top:34px;transform-origin:92% 0}
+#panelbox .shell{transform:scale(1.3);transform-origin:100% 0}
+#saved{position:absolute;left:50%;top:-18px;transform:translateX(-50%);background:var(--ok);color:#fff;font-weight:600;font-size:12px;padding:4px 12px;border-radius:999px;box-shadow:0 4px 14px #0003;z-index:20;white-space:nowrap}
+#cap{position:absolute;left:0;right:0;bottom:28px;display:flex;justify-content:center;pointer-events:none}
+#cap div{position:absolute;bottom:0;background:rgba(255,255,255,.82);backdrop-filter:blur(14px);border-radius:999px;padding:9px 20px;font-size:16px;font-weight:600;color:#1d1d1f;box-shadow:0 4px 18px rgba(0,0,0,.12);white-space:nowrap}
+#cap b{color:var(--acc);margin-right:8px}
+</style></head><body><div id="stage">
+<div id="mbwrap"></div>
+<div class="center"><div id="dlgp"><div class="win" id="dlg"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>J-MOUNT</div>
+ <div class="wc"><div id="jm-dlg" style="all:unset"><div class="h"><span class="ic">?</span><div class="m">Let “Claude Code” add the drive “Studio NAS”?
+
+SFTP server 192.168.1.20, user photos. You are asked for the password next.</div></div>
+ <div class="b"><button id="b_cancel">Cancel</button><button class="ok" id="b_ok">Add drive</button></div></div></div></div></div></div>
+<div class="center"><div id="pwinp"><div class="win" id="pwin"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Password</div>
+ <div class="wc" style="padding:18px 18px 16px"><h1>Type the password</h1>
+ <div class="hint" style="margin-top:4px">“Claude Code”, an AI program on this Mac, asks for the password to connect Studio NAS. Without an answer in 2 minutes nothing is done.</div>
+ <div class="card" style="margin-top:12px"><div class="fld" id="pw"><label>Password</label><div class="inp pw focus" id="pwf"></div></div></div>
+ <div class="hint" style="margin-top:8px">The AI program never sees what you type: J-MOUNT uses it for this connection only. If you did not ask for this, click Cancel.</div>
+ <div class="bar"><span style="flex:1"></span><button id="p_cancel">Cancel</button><button class="p" id="p_ok">Use password</button></div></div></div></div></div>
+<div id="panelbox"></div>
+<div id="cap"><div id="c1"><b>1</b>J-MOUNT asks you before it acts</div><div id="c2"><b>2</b>You type the password. The AI never sees it</div><div id="c3"><b>3</b>Or answer later, from the panel</div></div>
+</div>
+<script src="../common.js"></script><script>
+window.META={w:1000,h:620,dur:11000,poster:8300,gif:760,mp4s:1.25};
+const stage=$("stage");
+$("mbwrap").innerHTML=menubarHTML("Finder",["File","Edit","View","Go","Window","Help"],"Mon 14 Dec&nbsp;&nbsp;10:43");
+$("panelbox").innerHTML=panelHTML([{id:"a",name:"Photo Archive"},{id:"b",name:"Office server"},{id:"c",name:"Studio NAS"}],{wait:true,act:false});
+$("wlist").innerHTML=`<div class="wi"><div class="t"><b>Claude Code</b> wants to share “Tanaka wedding”<small>with maria@example.com · since 10:43</small></div><span class="bt"><button id="deny">Deny</button><button class="p" id="allow">Allow</button></span></div>`;
+$("panelbox").querySelector("#wait").insertAdjacentHTML("afterend","");
+const pb=$("panelbox");
+const R=id=>{const r=$(id).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
+const ic=$("jmicon").getBoundingClientRect(), IX=ic.left+ic.width/2, IY=ic.top+ic.height/2;
+const sv=document.createElement("div");sv.id="saved";sv.textContent="Allowed";pb.appendChild(sv);pb.style.position="absolute";
+let cursor; const PW="••••••••••••";
+const [ox,oy]=R("b_ok"), [px,py]=R("p_ok"), [ax,ay]=R("allow");
+function scene(t){
+  if(!cursor)cursor=makeCursor(stage,[{t:600,x:690,y:470},{t:2900,x:ox,y:oy,c:true},{t:5700,x:px,y:py,c:true},{t:6700,x:IX,y:IY,c:true},{t:8900,x:ax,y:ay,c:true,stay:100}]);
+  pop($("dlgp"),t,500,3250,380); pop($("pwinp"),t,3500,5950,380);
+  $("b_ok").classList.toggle("hot",t>2850&&t<3200);$("b_ok").classList.toggle("press",t>2950&&t<3200);
+  $("p_ok").classList.toggle("hot",t>5650&&t<5950);
+  $("pwf").innerHTML=PW.slice(0,Math.floor(clamp((t-4100)/90,0,12)))+(t>=3900&&t<5900?`<span class="cr"></span>`:"");
+  // panel
+  const open=O(t,6760,7100), close=E(t,10100,10450), o=open*(1-close);
+  put(pb,o,0,(1-open)*-14-close*10,1-(1-o)*.04);
+  $("jmicon").style.background=t>6760&&t<10300?"rgba(0,0,0,.16)":"transparent";
+  drive("a",1,"3.2 GB cached");drive("b",1,"2.0 GB cached");drive("c",1,"");
+  const done=E(t,9050,9450);
+  $("wait").style.display=done>=1?"none":"block";$("wait").style.opacity=1-done;$("wait").style.maxHeight=(1-done)*200+"px";$("wait").style.marginBottom=(1-done)*8+"px";
+  $("allow").classList.toggle("hot",t>8850&&t<9100);$("allow").classList.toggle("press",t>8950&&t<9100);
+  const sp=O(t,9000,9250)*(1-E(t,9900,10100));put($("saved"),sp,0,(1-O(t,9000,9250))*-6,1);$("saved").style.transform+=" translateX(-50%)";
+  // captions
+  const cap=(id,a,b)=>{const k=O(t,a,a+300)*(1-E(t,b,b+250));put($(id),k,0,(1-O(t,a,a+300))*8,1)};
+  cap("c1",700,3300);cap("c2",3700,5900);cap("c3",6900,10000);
+  cursor(t);
+}
+ready().then(()=>{window.READY=true;scene(0)});
+</script></body></html>

@@ -1,0 +1,68 @@
+/* Shared look of the promo scenes. The real app look comes from ../../ui/app.css; this adds the macOS around it. */
+*{transition:none!important;animation:none!important}
+html,body{margin:0;padding:0;background:#000;overflow:hidden}
+body{padding:0!important;-webkit-font-smoothing:antialiased}
+#stage{position:relative;overflow:hidden;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#1d1d1f;
+ background:radial-gradient(900px 600px at 8% 0%,#bcd5ff 0,transparent 62%),radial-gradient(800px 560px at 100% 10%,#f2c9ee 0,transparent 58%),
+ radial-gradient(900px 640px at 75% 105%,#b6e6dc 0,transparent 58%),linear-gradient(135deg,#a9bdf5,#dccdfb 52%,#fcd5c2)}
+.abs{position:absolute}
+.hid{visibility:hidden}
+/* windows */
+.win{position:absolute;background:#f5f5f7;border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.28),0 24px 64px rgba(0,0,0,.28),0 5px 16px rgba(0,0,0,.14)}
+.tb{height:30px;background:#ececee;border-bottom:1px solid #dcdce0;display:flex;align-items:center;justify-content:center;position:relative;font-weight:600;font-size:13px;color:#2a2a2c}
+.tl{position:absolute;left:12px;top:9px;display:flex;gap:8px}.tl i{display:block;width:12px;height:12px;border-radius:50%}
+.tl i:nth-child(1){background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.wc{padding:18px}
+/* a fake text field that looks like the app's inputs */
+.inp{font:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:0 8px;height:28px;line-height:26px;white-space:nowrap;overflow:hidden;width:100%;box-sizing:border-box;position:relative}
+.inp.focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:transparent}
+.inp .cr{display:inline-block;width:1px;height:15px;background:#1d1d1f;vertical-align:-3px;margin-left:1px}
+.inp.pw{letter-spacing:1.5px}
+.inp.sel{display:flex;justify-content:space-between;align-items:center}
+button.hot{background:color-mix(in srgb,var(--acc) 10%,var(--card));border-color:var(--acc)}
+button.p.hot{filter:brightness(1.1);background:var(--acc)}
+button.press{filter:brightness(.9)}
+/* cursor */
+#cur{position:absolute;left:0;top:0;width:22px;height:26px;pointer-events:none;z-index:900;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));transform-origin:2px 1px;opacity:0}
+#rip{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid rgba(37,99,235,.7);background:rgba(37,99,235,.18);pointer-events:none;z-index:899;opacity:0}
+/* the menu bar */
+#mb{position:absolute;left:0;right:0;top:0;height:28px;background:rgba(246,246,248,.62);backdrop-filter:blur(30px) saturate(1.8);border-bottom:.5px solid rgba(0,0,0,.12);display:flex;align-items:center;padding:0 12px;font-size:13px;color:#111;z-index:500}
+#mb .m{margin-right:18px}#mb .m.b{font-weight:700}
+#mb .r{margin-left:auto;display:flex;align-items:center;gap:14px}
+#mb .jm{width:24px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center}
+#mb .jm img{width:17px;height:17px;display:block}
+#mb svg{display:block}
+/* the J-MOUNT panel (copied from ui/index.html, scoped to .shell) */
+.shell{--bg:rgba(250,250,252,.97);--line:rgba(0,0,0,.08);display:flex;flex-direction:column;background:var(--bg);border-radius:16px;border:1px solid var(--line);overflow:hidden;padding:12px 0;width:320px;box-sizing:border-box;
+ box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 22px 60px rgba(0,0,0,.30),0 4px 14px rgba(0,0,0,.12)}
+.shell header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
+.shell .logo{font-weight:600;letter-spacing:.04em;display:inline-flex;align-items:center;gap:5px;margin-right:auto}
+.shell .logo img{width:20px;height:20px;display:block}
+.shell .ibx{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:var(--mut)}.shell .ibx svg{width:16px;height:16px}
+.shell #wait{margin:0 16px 8px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.shell #wait .wh{padding:6px 10px;font-weight:600;color:var(--warn);border-bottom:1px solid var(--line)}
+.wi{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:12px}
+.wi .t{flex:1;min-width:0;overflow-wrap:anywhere}.wi small{display:block;color:var(--mut)}
+.wi .bt{display:flex;gap:6px;flex:none}.wi button{padding:3px 10px;font-size:12px}
+#drives{padding:0 16px}
+.d{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 0}
+.d .t{flex:1;min-width:0}.d .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d small{display:block;font-size:11px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--off)}
+.sw2{position:relative;width:34px;height:20px;border-radius:10px;background:var(--off);flex:none;overflow:hidden}
+.sw2 .g{position:absolute;inset:0;background:var(--ok);opacity:0}
+.sw2 .kn{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}
+.sw2.hot{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent);overflow:visible}.sw2.hot .g{border-radius:10px}
+#act{margin:6px 16px 0;padding-top:10px;border-top:1px solid var(--line)}
+#act .prog{margin-bottom:8px}.prog i{width:0}
+.fl{display:flex;align-items:center;gap:10px;min-height:24px}
+.fl .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl .v{font-size:12px;color:var(--mut);white-space:nowrap}
+.fl .i{width:8px;display:inline-flex;justify-content:center;font-weight:600;color:var(--acc)}.fl.fin .i{color:var(--ok)}
+.fl.fin .n,.fl .q{color:var(--mut)}
+.fl.head{margin-bottom:2px}
+/* Finder */
+.sidebar{background:#e9e9ec;border-right:1px solid #d9d9dd;padding:12px 10px;font-size:12px;color:#333;width:150px;flex:none;box-sizing:border-box}
+.sidebar h6{margin:10px 6px 4px;font-size:10.5px;font-weight:600;color:#8a8a8f;letter-spacing:.02em}.sidebar h6:first-child{margin-top:0}
+.sidebar div.s{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px}.sidebar div.s.sel{background:rgba(0,0,0,.09)}
+.sidebar .sq{width:12px;height:12px;border-radius:3px;background:#4a8de8;flex:none}

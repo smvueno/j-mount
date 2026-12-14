@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>promo: ai-chat</title>
+<link rel="stylesheet" href="../../../ui/app.css"><link rel="stylesheet" href="../common.css">
+<style>
+#stage{width:900px;height:620px}
+#w{left:30px;top:30px;width:840px;height:560px;display:flex;flex-direction:column;background:#fff}
+#msgs{flex:1;padding:24px 28px 8px;background:#fff;display:flex;flex-direction:column;gap:16px;font-size:14.5px;line-height:1.5;overflow:hidden}
+.ub{align-self:flex-end;max-width:74%;background:var(--acc);color:#fff;border-radius:18px 18px 5px 18px;padding:10px 15px}
+.ag{display:flex;gap:12px;align-items:flex-start}
+.av{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#7c8cff,#c07cff);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none;margin-top:2px}
+.card2{flex:1;background:#f5f5f7;border:1px solid #e6e6ea;border-radius:12px;padding:4px 14px}
+.st{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #e9e9ed}.st:first-child{border-top:0}
+.st .ic{width:18px;height:18px;flex:none;margin-top:1px;position:relative}
+.st .nm{font:600 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1d1d1f}.st .dt{color:#6e6e73;font-size:13px}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid #d5d5da;border-top-color:var(--acc);margin:2px}
+.ok{width:18px;height:18px;border-radius:50%;background:var(--ok);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ask{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;font-weight:600;color:#92400e;background:#fef3c7;border-radius:999px;padding:2px 10px}
+.pbar{height:6px;border-radius:3px;background:#dcdce1;margin:6px 0 2px;overflow:hidden;width:360px}.pbar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.ans{flex:1;padding-top:3px}
+.lk{display:block;width:fit-content;margin-top:8px;border:1px solid #d6e2fb;background:#eef3ff;color:var(--acc);font-weight:600;border-radius:10px;padding:7px 12px;font-size:13.5px}
+#inbox{padding:0 20px 18px;background:#fff}
+#inp{border:1px solid #dcdce1;border-radius:14px;padding:11px 14px;min-height:46px;font-size:14.5px;line-height:1.45;display:flex;gap:10px;align-items:flex-end;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+#inp .tx{flex:1;color:#1d1d1f}#inp .ph{color:#9a9aa1}
+#send{width:28px;height:28px;border-radius:50%;background:#cfd0d6;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.cr{display:inline-block;width:1.5px;height:16px;background:#1d1d1f;vertical-align:-3px}
+</style></head><body><div id="stage">
+<div class="win" id="w"><div class="tb"><span class="tl"><i></i><i></i><i></i></span>Your AI agent</div>
+ <div id="msgs">
+  <div class="ub" id="ub"></div>
+  <div class="ag" id="ag"><div class="av">✦</div><div style="flex:1;display:flex;flex-direction:column;gap:12px"><div class="card2" id="steps"></div><div class="ans" id="ans"></div></div></div>
+ </div>
+ <div id="inbox"><div id="inp"><span class="tx" id="tx"></span><span id="send">↑</span></div></div>
+</div></div>
+<script src="../common.js"></script><script>
+window.META={w:900,h:620,dur:12000,poster:10300,gif:760,mp4s:1.25};
+const MSG="Connect my Studio NAS (192.168.1.20), then upload today's shoot to Client Delivery with my “Client delivery” template and send me a view-only link.";
+const ANS="Done. Studio NAS is connected and 214 photos are in Client Delivery / 2026 / Tanaka wedding. Here is your view-only link:";
+const STEPS=[
+ {a:3200,b:3950,nm:"jmount_do  drive.add",dt:"Studio NAS · SFTP · 192.168.1.20 · user photos",extra:`<div class="ask">J-MOUNT asked you for the password. The AI never sees it.</div>`,extraAt:3450},
+ {a:4150,b:4750,nm:"jmount_do  drive.connect",dt:"Studio NAS is mounted in Finder"},
+ {a:4950,b:7200,nm:"jmount_do  upload.start",dt:"Client Delivery · template “Client delivery”",prog:[5200,7000]},
+ {a:7400,b:8000,nm:"jmount_do  link.get",dt:"View-only link made for Tanaka wedding"}];
+$("steps").innerHTML=STEPS.map((s,i)=>`<div class="st" id="s${i}"><div class="ic" id="i${i}"></div><div><div class="nm">${s.nm}</div><div class="dt" id="t${i}">${s.dt}</div>${s.prog?`<div class="pbar"><i id="pb${i}"></i></div>`:""}${s.extra?`<div id="x${i}">${s.extra}</div>`:""}</div></div>`).join("");
+$("ub").textContent=MSG;
+function scene(t){
+  pop($("w"),t,0,11200,420);
+  const send=t>=2500;
+  $("tx").innerHTML=send||t<400?`<span class="ph">Message your AI agent</span>`:typed(MSG,t,500,80)+`<span class="cr"></span>`;
+  $("send").style.background=t>500&&t<2500?"var(--acc)":"#cfd0d6";
+  put($("ub"),O(t,2500,2800),0,(1-O(t,2500,2800))*14,1);
+  put($("ag"),O(t,3000,3250),0,(1-O(t,3000,3250))*8,1);
+  STEPS.forEach((s,i)=>{const r=$("s"+i);r.style.display=t<s.a?"none":"flex";r.style.opacity=O(t,s.a,s.a+250);
+    $("i"+i).innerHTML=t>=s.b?`<div class="ok">✓</div>`:`<div class="spin" style="transform:rotate(${t*.45}deg)"></div>`;
+    if(s.extra)$("x"+i).style.display=t>=s.extraAt?"block":"none";
+    if(s.prog){$("pb"+i).style.width=(t>=s.b?100:E(t,s.prog[0],s.prog[1])*100)+"%";
+      const n=Math.round(214*E(t,s.prog[0],s.prog[1]));$("t"+i).textContent=t>=s.b?"Client Delivery · 214 files uploaded":`Client Delivery · template “Client delivery” · ${n} / 214 · 31 MB/s`}});
+  const a=typed(ANS,t,8200,80);
+  $("ans").innerHTML=a+(t>=9900?`<div class="lk" style="opacity:${O(t,9900,10200)}">drive.google.com/drive/folders/1Qx7…</div>`:"");
+}
+ready().then(()=>{window.READY=true;scene(0)});
+</script></body></html>

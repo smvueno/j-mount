@@ -1,0 +1,30 @@
+# J-MOUNT
+
+> J-MOUNT is a free, light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder as normal folders. It is built on rclone, uses the NFS client already in macOS (no kernel extension, no macFUSE, no FUSE-T), and has a built-in local MCP server so AI agents such as Claude Code can add drives, upload, share and read logs, with the user approving risky actions. By Jens Madsen. Version 0.1.5, Apple Silicon, tested on macOS 15. Not notarized.
+
+## For people
+
+- [Web page](https://smvueno.github.io/j-mount/): what it does, with short videos and an FAQ
+- [README](https://github.com/smvueno/j-mount/blob/main/README.md): features, first start, bring your own keys, security, build from source
+- [Download](https://github.com/smvueno/j-mount/releases/latest): J-MOUNT.zip for Apple Silicon Macs
+- [Security notes](https://github.com/smvueno/j-mount/blob/main/README.md#security): what is encrypted, and the honest limits
+
+## For AI agents
+
+- [AI access guide](https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md): levels (Off, Ask, Trusted), what asks the user, passwords, the audit log, every action
+- Connect Claude Code once: `claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp`
+- Three MCP tools: `jmount_status` (overview), `jmount_help` (actions), `jmount_do` (run one action). Tested with Claude Code; any MCP client that can start a local stdio server should work.
+- AI access is off until the user switches it on in App settings, AI on this Mac. It works only through a local socket, with no network port. The agent never sees passwords when it asks J-MOUNT to prompt the user. It can never delete files on a drive.
+
+## Licence and contact
+
+- Free to use, change and share, also at work, with credit to Jens Madsen. MIT with the Commons Clause: not free to sell, bundle, or charge clients for installing, hosting or supporting it.
+- [Licence text](https://github.com/smvueno/j-mount/blob/main/LICENSE)
+- Commercial licence: jens@phototaiken.com
+- Support the project: https://ko-fi.com/jensmadsen
+
+## Optional
+
+- [Release notes](https://github.com/smvueno/j-mount/blob/main/RELEASE_NOTES.md)
+- [Contributing](https://github.com/smvueno/j-mount/blob/main/CONTRIBUTING.md)
+- [Issues](https://github.com/smvueno/j-mount/issues)

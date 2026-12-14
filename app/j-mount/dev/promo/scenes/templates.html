@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>promo: templates</title>
+<link rel="stylesheet" href="../../../ui/app.css"><link rel="stylesheet" href="../common.css">
+<style>
+#stage{width:900px;height:780px}
+.center{position:absolute;left:0;right:0;top:38px;display:flex;justify-content:center;pointer-events:none}
+.center .win{position:relative;width:560px;transform:scale(1.12);transform-origin:50% 0}
+.ic{width:16px;height:16px;flex:none;color:var(--mut)}.ic.a{color:var(--acc)}
+.lv{display:flex;align-items:center;gap:7px;padding:6px 12px;min-height:38px;border-top:1px solid var(--line)}.lv:first-child{border-top:0}
+.lv .say{color:var(--mut);font-size:12px}
+.lv .nm{display:flex;flex-wrap:wrap;align-items:center;gap:3px;flex:1 1 auto;min-width:120px}
+.lv .elb{width:11px;height:13px;border-left:1.5px solid var(--off);border-bottom:1.5px solid var(--off);border-radius:0 0 0 4px;margin:-12px 0 0 6px;flex:none;opacity:.7}
+.txf{padding:3px 4px;min-width:14px;font-size:13px;border:1px solid transparent;border-radius:7px;white-space:pre}
+.chip{padding:2px 10px;background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:transparent}
+.plus{border:1px dashed var(--off);background:none;color:var(--mut);padding:1px 8px}
+.lnk.add{margin:0;color:var(--acc);border-radius:4px;padding:1px 4px;white-space:nowrap}.lnk.hov{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.tree{font-size:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+.tree div{display:flex;gap:6px;align-items:center;padding:2px 0}.tree .fo{font-weight:600}.tree .fo .ic{color:var(--acc)}
+.pick{padding:9px 12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px}.pick:first-child{border-top:0}
+.pick .t{flex:1;min-width:0}.pick b{font-weight:600}.pick small{display:block;color:var(--mut);font-size:12px;margin-top:1px}.pick .go{color:var(--mut);font-size:15px}
+#menu{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0003;padding:4px;width:226px;z-index:60;font-size:13px;transform-origin:0 0;transform:scale(1.12)}
+#menu div{padding:5px 10px;border-radius:6px}#menu div span{float:right;margin-left:14px;color:var(--mut)}
+#menu div.hv{background:var(--acc);color:#fff}#menu div.hv span{color:#fff}
+#menu small{display:block;font-size:11px;color:var(--mut);padding:5px 10px 2px}#menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#saved{position:absolute;left:50%;top:80px;transform:translateX(-50%);background:var(--ok);color:#fff;font-weight:600;font-size:13px;padding:5px 14px;border-radius:999px;box-shadow:0 4px 14px #0003;z-index:70}
+#cap{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;pointer-events:none}
+#cap div{position:absolute;bottom:0;background:rgba(255,255,255,.84);backdrop-filter:blur(14px);border-radius:999px;padding:9px 20px;font-size:16px;font-weight:600;color:#1d1d1f;box-shadow:0 4px 18px rgba(0,0,0,.12);white-space:nowrap}
+#cap b{color:var(--acc);margin-right:8px}
+</style></head><body><div id="stage">
+<div class="center"><div id="winp"><div class="win" id="win"><div class="tb"><span class="tl"><i></i><i></i><i></i></span><span id="ttl">Upload templates</span></div>
+ <div class="wc" id="wc" style="padding:18px"></div></div></div></div>
+<div id="menu"></div><div id="saved">Template saved</div>
+<div id="cap"><div id="c1"><b>1</b>Build the folder path from text and name parts</div><div id="c2"><b>2</b>See exactly where every file will go</div></div>
+</div>
+<script src="../common.js"></script><script>
+window.META={w:900,h:780,dur:11000,poster:7400,gif:740,mp4s:1.25};
+const stage=$("stage"), win=$("win"), wc=$("wc");
+const I={folder:'<path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.1l1.4 1.6h6.1c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z"/>',drive:'<rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M11.5 9.5h.01M4 9.5h4"/>',file:'<path d="M4 1.8h5l3.2 3.2v9.2H4z"/><path d="M9 1.8V5h3.2"/>',files:'<path d="M5.5 1.8h4l2.7 2.7v7H5.5z"/><path d="M3.3 4.5v9.7h6.5"/>'};
+const ic=(n,a)=>`<svg class="ic${a?" a":""}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${I[n]}</svg>`;
+const T={add1:1960,add2:3050,plus2:3560,year:4410,add3:5060,plus3:5560,sess:6310,save:7760,list:8200};
+const cr=`<span class="cr"></span>`;
+function editor(t){
+  const name=typed("Client delivery",t,700,18), nameAct=t>=650&&t<1700;
+  const L1=t>=T.add1, L2=t>=T.add2, L3=t>=T.add3, yr=t>=T.year, se=t>=T.sess;
+  const lvl=(n,inner,id)=>`<div class="lv" style="padding-left:${12+(n-1)*19}px"><span class="elb"></span>${ic("folder",1)}<div class="nm">${inner}<button class="plus" id="${id}" style="font-size:13px">+</button></div></div>`;
+  const t1=typed("Clients",t,2150,14), c1=t>=2100&&t<2700;
+  const depth=1+(L1?1:0)+(L2?1:0)+(L3?1:0);
+  const hov=(a,b)=>t>=a&&t<b?" hov":"";
+  const lines=`<div class="lv">${ic("drive")}<div class="inp sel" style="width:auto;display:inline-flex;gap:10px"><span>Client Delivery</span><svg width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="#888" stroke-width="1.5" stroke-linecap="round"/></svg></div></div>`
+   +(L1?lvl(1,`<span class="txf">${t1}${c1?cr:""}</span>`,"p1"):"")
+   +(L2?lvl(2,yr?`<button class="chip">Year</button>`:"","p2"):"")
+   +(L3?lvl(3,se?`<button class="chip">Session name</button>`:"","p3"):"")
+   +`<div class="lv" style="padding-left:${12+(depth-1)*19}px"><span class="elb"></span>${ic("files")}<div class="say">Files land here</div><span style="flex:1"></span><span class="lnk add${hov(T.add1-100,T.add1+200)||hov(T.add2-100,T.add2+200)||hov(T.add3-100,T.add3+200)}" id="addl">Add folder inside</span><span class="lnk add">Sort files…</span></div>`;
+  const tr=(d,i,cls,x)=>`<div class="${cls||""}" style="padding-left:${d*18}px">${ic(i)}<span>${x}</span></div>`;
+  let tree=tr(0,"drive","fo","Client Delivery"), d=1;
+  if(L1&&t>=2150){tree+=tr(d++,"folder","fo",t1)}
+  if(L2&&yr){tree+=tr(d++,"folder","fo","2026")}
+  if(L3&&se){tree+=tr(d++,"folder","fo","Tanaka wedding")}
+  tree+=tr(d,"file","","DSC04212.ARW, DSC04213.ARW, IMG_0412.HEIC and 211 more");
+  const saveHot=t>7650&&t<7900;
+  return `<h1>New template</h1>
+   <div class="card" style="margin-top:12px"><div class="f"><label>Name</label><div class="inp ${nameAct?"focus":""}" style="width:270px">${name}${nameAct?cr:""}</div></div></div>
+   <h2>Where it goes</h2><div class="card">${lines}</div>
+   <h2>What you get</h2><div class="card"><div class="f" style="display:block"><div class="tree">${tree}</div><small style="margin-top:6px">214 files, each uploaded once.</small></div></div>
+   <div class="bar" style="margin-top:16px"><span style="flex:1"></span><button>Cancel</button><button class="p${saveHot?" hot press":""}" id="save">Save template</button></div>`}
+function list(){return `<h1>Upload templates</h1><div class="hint">To use one, right-click a folder or files in Finder and choose J-MOUNT.</div>
+  <h2 style="margin-top:18px">Templates</h2><div class="card">
+   <div class="pick" style="background:color-mix(in srgb,var(--acc) 9%,transparent)"><div class="t"><b>Client delivery</b><small>→ Client Delivery / Clients / Year / Session name</small></div><span class="go">›</span></div>
+   <div class="pick"><div class="t"><b>Weddings by file type</b><small>→ Photo Archive / Weddings / Folder name, then sorted by 2 rules</small></div><span class="go">›</span></div>
+   <div class="pick"><div class="t"><b>Backup of a card</b><span class="badge">Deletes from this Mac after upload</span><small>→ Office server / Year / Month / Folder name</small></div><span class="go">›</span></div></div>
+  <div class="bar" style="margin-top:16px"><button>New name part</button><button class="p">New template</button></div>`}
+let cursor, HF, HL;
+const R=sel=>()=>{const e=document.querySelector(sel).getBoundingClientRect();return e.left+e.width/2};
+const RY=sel=>()=>{const e=document.querySelector(sel).getBoundingClientRect();return e.top+e.height/2};
+const menuItem=txt=>[()=>{const m=[...document.querySelectorAll("#menu div")].find(d=>d.firstChild.textContent.trim()===txt).getBoundingClientRect();return m.left+60},()=>{const m=[...document.querySelectorAll("#menu div")].find(d=>d.firstChild.textContent.trim()===txt).getBoundingClientRect();return m.top+m.height/2}];
+const MENU=sel=>`<small>From the folder</small><div>Folder name<span>Tanaka wedding</span></div><div>Folder above<span>Shoots</span></div><hr><small>Date in the name, or today</small><div>Year<span>2026</span></div><div>Month<span>12</span></div><div>Day<span>14</span></div><hr><small>My name parts</small><div>Session name<span>Tanaka wedding</span></div><div>New name part…</div>`;
+function scene(t){
+  const isList=t>=T.list;
+  wc.innerHTML=isList?list():editor(t); $("ttl").textContent=isList?"Upload templates":"New template";
+  if(!HF){win.style.height="auto";wc.innerHTML=editor(7500);HF=win.offsetHeight;wc.innerHTML=list();HL=win.offsetHeight;wc.innerHTML=isList?list():editor(t)}
+  const k=E(t,T.list-120,T.list+250);win.style.height=(t<T.list-120?"auto":lerp(HF,HL,k)+"px");
+  wc.style.opacity=isList?Math.min(1,(t-T.list)/250+.2):(t>T.list-120?1-(t-(T.list-120))/120:1);
+  pop($("winp"),t,400,10300,400);
+  // menu
+  const m2=t>=T.plus2&&t<T.year, m3=t>=T.plus3&&t<T.sess, men=$("menu");
+  if(m2||m3){const b=document.querySelector(m2?"#p2":"#p3").getBoundingClientRect();men.innerHTML=MENU();men.style.left=b.left+"px";men.style.top=(b.bottom+4)+"px";
+    const want=m2?"Year":"Session name"; [...men.querySelectorAll("div")].forEach(d=>d.classList.toggle("hv",d.firstChild.textContent.trim()===want&&t>(m2?T.year-300:T.sess-300)));
+    put(men,O(t,m2?T.plus2:T.plus3,(m2?T.plus2:T.plus3)+160),0,0,1);men.style.transform="scale(1.12)"}
+  else{men.style.visibility="hidden"}
+  if(!cursor){
+    const yr=menuItem("Year"), se=menuItem("Session name");
+    cursor=makeCursor(stage,[{t:1000,x:640,y:560},{t:1900,x:R("#addl"),y:RY("#addl"),c:true,hold:800},{t:2990,x:R("#addl"),y:RY("#addl"),c:true},{t:3500,x:R("#p2"),y:RY("#p2"),c:true},
+      {t:4350,x:yr[0],y:yr[1],c:true},{t:5000,x:R("#addl"),y:RY("#addl"),c:true},{t:5500,x:R("#p3"),y:RY("#p3"),c:true},{t:6250,x:se[0],y:se[1],c:true},{t:7700,x:R("#save"),y:RY("#save"),c:true,stay:300}])}
+  const sv=O(t,7800,8050)*(1-E(t,9500,9800));put($("saved"),sv,0,(1-O(t,7800,8050))*-8,1);$("saved").style.transform+=" translateX(-50%)";
+  const cap=(id,a,b)=>{const q=O(t,a,a+300)*(1-E(t,b,b+250));put($(id),q,0,(1-O(t,a,a+300))*8,1)};
+  cap("c1",700,5800);cap("c2",6200,7700);
+  cursor(t);
+}
+ready().then(()=>{window.READY=true;scene(0)});
+</script></body></html>
