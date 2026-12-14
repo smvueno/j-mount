@@ -52,12 +52,12 @@ figure.vid{margin:0;background:var(--card);border:1px solid var(--line);border-r
 figure.vid video{display:block;width:100%;height:auto;border-radius:8px;background:#e8e8ec}
 figure.vid figcaption{font-size:13.5px;color:var(--mut);padding:8px 4px 0}
 .hero figure.vid{max-width:900px;margin:22px auto 0}
-.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;margin-top:16px}
+.feat{align-items:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;margin-top:16px}
 .feat h3{font-size:17px;margin:2px 0}
 .feat p{font-size:15px;color:var(--mut)}
 .split{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}
 @media(max-width:780px){.split{grid-template-columns:1fr}h1{font-size:36px}}
-code.one{display:block;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:#111;color:#e8e8e8;border-radius:10px;padding:12px 14px;word-break:break-all;user-select:all}
+code.one{display:block;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:#111;color:#e8e8e8;border-radius:10px;padding:12px 14px;word-break:break-all;user-select:all}
 .four{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:18px}
 .me{display:flex;gap:20px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
 .me img{width:96px;height:96px;border-radius:50%;flex:none;object-fit:cover}
@@ -68,6 +68,31 @@ details{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 summary{cursor:pointer;font-weight:600}
 details p{color:var(--mut);font-size:15.5px;margin-top:8px}
 footer{text-align:center;color:var(--mut);font-size:14px;margin-top:48px}
+.btn{min-height:44px}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:14px}
+th,td{text-align:left;padding:12px 18px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15.5px}
+th{font-size:14px;color:var(--mut)}
+tr:last-child td{border-bottom:0}
+td:last-child,th:last-child{font-weight:700}
+@media(min-width:520px){td:last-child,th:last-child{white-space:nowrap}}
+.yes{color:#1a7a53}.deal{color:var(--acc)}
+@media(prefers-color-scheme:dark){.yes{color:#5fd6a0}}
+.two{display:grid;gap:16px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;align-items:flex-start}
+.box h3{font-size:20px;margin-bottom:8px}
+.box p{color:var(--mut);font-size:15.5px;margin-bottom:14px}
+.box .who{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.box .who h3{margin:0}
+.box .who img{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}
+.box .btn{margin-top:auto;overflow-wrap:anywhere}
+.box-coffee{background:linear-gradient(160deg,color-mix(in srgb,var(--warn) 14%,var(--card)),var(--card) 70%)}
+.apps{list-style:none;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.apps a{display:block;height:100%;padding:16px 18px;text-decoration:none;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:14px}
+.apps a:hover{border-color:var(--acc)}
+.apps strong{display:block;font-size:18px;margin-bottom:4px}
+.apps span{color:var(--mut);font-size:15px}
+.apps .home a{background:var(--acc);border-color:var(--acc);color:#fff}
+.apps .home span{color:inherit;opacity:.9}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--card);padding:6px 10px;z-index:9}
 </style></head><body><a class="skip" href="#main">Skip to content</a><main id="main">
 <section class="hero">
@@ -132,11 +157,31 @@ footer{text-align:center;color:var(--mut);font-size:14px;margin-top:48px}
 <h2>Bring your own keys</h2>
 <p>There is no J-MOUNT server and no account. Google Drive needs your own Google OAuth client ID and secret; <a href="https://rclone.org/drive/#making-your-own-client-id">rclone's guide</a> shows how. Servers use your own account details. Nothing is sent anywhere except to the service you connect to.</p>
 
-<h2>For businesses</h2>
-<div class="biz"><p><b>Using J-MOUNT in your own company is free.</b> Want to sell it, bundle it, or charge clients for installing, hosting or supporting it? That needs a commercial licence. Good deals are welcome.</p>
-<ul><li>Resell or bundle J-MOUNT</li><li>Paid installation and setup for clients</li><li>Hosting or support as a service</li></ul>
-<div class="btns" style="justify-content:flex-start"><a class="btn p" href="#faq" data-mail="jens|harudigi.com|J-MOUNT commercial licence">Email Jens about a licence</a></div>
-<p class="small" data-mail="jens|harudigi.com">jens at harudigi dot com</p></div>
+<h2 id="licence">Free to use. Not free to sell.</h2>
+<p class="sub">I made J-MOUNT on my own. Use it as much as you like. Selling it needs a deal.</p>
+<table>
+<thead><tr><th scope="col">You want to</th><th scope="col">Allowed?</th></tr></thead>
+<tbody>
+<tr><td>Use J-MOUNT at home or at work</td><td class="yes">Yes, free</td></tr>
+<tr><td>Use it on all Macs in your own company</td><td class="yes">Yes, free</td></tr>
+<tr><td>Change it and share your version for free, with credit to Jens Madsen</td><td class="yes">Yes, free</td></tr>
+<tr><td>Sell J-MOUNT or a renamed copy</td><td class="deal">Needs a deal</td></tr>
+<tr><td>Charge people to install, set up, host or support it</td><td class="deal">Needs a deal</td></tr>
+</tbody></table>
+<div class="two">
+<div class="box box-coffee" id="support">
+<div class="who"><img src="img/jens.png" width="64" height="64" loading="lazy" alt="Jens Madsen"><h3>It helps you? Pay what it's worth to you.</h3></div>
+<p>J-MOUNT costs nothing, but it isn't free to make. Claude costs me a lot every month. If it saves you some trouble, buy me a coffee. It keeps it (and me) going! No pressure; a bug report is a great gift too.</p>
+<a class="btn p" href="https://ko-fi.com/jensmadsen">&#9749; Support on Ko-fi</a>
+<p class="small" style="margin:10px 0 0">Ko-fi takes cards and PayPal, no account needed. Or use <a href="https://paypal.me/smvueno">PayPal directly</a>.</p>
+</div>
+<div class="box" id="deal">
+<h3>Want to sell it? Let's make a deal.</h3>
+<p>Sell J-MOUNT, bundle it with your product, or offer paid setup, hosting and support? Just email me. Good offers are welcome.</p>
+<a class="btn" href="#deal" data-mail="jens|harudigi.com|J-MOUNT licence" data-mail-label="Email {email}">Email jens at harudigi dot com</a>
+</div>
+</div>
+<p class="small" style="margin-top:16px">The legal text is MIT with the Commons Clause. <a href="https://github.com/smvueno/j-mount/blob/main/LICENSE">Read the full LICENSE</a></p>
 
 <h2 id="faq">Questions</h2>
 <details><summary>How do I mount Google Drive in Finder on a Mac?</summary><p>Install J-MOUNT, click the plus button in its menu-bar panel, choose Google Drive and sign in with Google in your browser. The drive then shows up as a normal folder under ~/Mounts. You need your own free Google OAuth client ID and secret; the setup guide links to rclone&#x27;s step-by-step instructions. Files download when you open them and upload when you copy them in.</p></details>
@@ -150,9 +195,15 @@ footer{text-align:center;color:var(--mut);font-size:14px;margin-top:48px}
 <details><summary>Does it need a kernel extension, macFUSE or FUSE-T?</summary><p>No. J-MOUNT serves each drive over NFS on your own Mac and uses the NFS client that is already built into macOS. There is no kernel extension, no macFUSE, no FUSE-T and no Reduced Security mode.</p></details>
 <details><summary>Which Macs does it run on?</summary><p>Apple Silicon Macs (M1 or newer). I have tested it on macOS 15 Sequoia only. The app is set to need macOS 14 or newer, but I have not tried 14 or 26. It is an early public preview and it is not notarized, so macOS asks you once to allow it. There is no automatic update.</p></details>
 
-<h2 id="support">Support the project</h2>
-<p>J-MOUNT is free for everyone, and I want to keep it open. Claude costs me a lot every month. If J-MOUNT saves you some trouble, a coffee helps me keep working on it. No pressure; a bug report is a great gift too.</p>
-<div class="btns" style="justify-content:flex-start"><a class="btn p" href="https://ko-fi.com/jensmadsen">&#9749; Buy me a coffee on Ko-fi</a><a class="btn" href="https://paypal.me/smvueno">PayPal</a></div>
+<h2 id="more">More fun things from Jens</h2>
+<p class="sub">Small, free apps. Same family, each with its own personality.</p>
+<ul class="apps">
+<li><a href="https://smvueno.github.io/J-SOCIAL/"><strong>J-SOCIAL</strong><span>All your Gmail, Instagram and WhatsApp accounts in one tiny Mac app.</span></a></li>
+<li><a href="https://smvueno.github.io/j-fruits/"><strong>J-FRUITS</strong><span>The squishy fruit merge game. Free in your browser, on phones too.</span></a></li>
+<li><a href="https://smvueno.github.io/j-slime/"><strong>J-SLIME</strong><span>A tiny slime pet who lives on your Dock. Squish him, throw him, play him some music!</span></a></li>
+<li><a href="https://github.com/smvueno/j-telegram-bridge"><strong>J Telegram Bridge</strong><span>Talk to Claude Code on your own server, straight from Telegram. Your AI in your pocket.</span></a></li>
+<li class="home"><a href="https://smvueno.github.io/"><strong>Jens Madsen</strong><span>See everything Jens makes.</span></a></li>
+</ul>
 
 <footer>
   <p>By Jens Madsen, a photographer. <a href="https://github.com/smvueno/j-mount">Source</a> · <a href="https://github.com/smvueno/j-mount/issues">Report a bug</a> · <a href="https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md">AI access</a> · <a href="llms.txt">llms.txt</a></p>
