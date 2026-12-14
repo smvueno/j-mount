@@ -20,7 +20,7 @@
 
 - Free to use, change and share, also at work, with credit to Jens Madsen. MIT with the Commons Clause: not free to sell, bundle, or charge clients for installing, hosting or supporting it.
 - [Licence text](https://github.com/smvueno/j-mount/blob/main/LICENSE)
-- Commercial licence: jens@phototaiken.com
+- Commercial licence: hello@harudigi.com
 - Support the project: https://ko-fi.com/jensmadsen
 
 ## Optional
