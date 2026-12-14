@@ -65,6 +65,38 @@ export RC_USER RC_PASS
 # rclone reads these itself: the password never appears on a command line (`ps` shows arguments to every user)
 export RCLONE_RC_USER="$RC_USER" RCLONE_RC_PASS="$RC_PASS"
 
+# LOCAL-NETWORK BLOCK (2026-12-14). macOS 15 can stop letting a running program reach the home network (its "Local
+# Network" permission stops working) while the Mac itself still reaches the server. rclone then gets "no route to host" on
+# every try, Finder waits ~8 s per request and macOS shows "Server connections interrupted". A fresh rclone gets through
+# again. supervise.sh uses these three to restart rclone, only when it is that block and nothing is waiting to upload.
+# Prints the server address from such an error, only when it is on the local network (the only place macOS blocks):
+#   "dial tcp [fe80::1%en0]:445: connect: no route to host" -> fe80::1%en0   "lookup nas.local: no such host" -> nas.local
+lan_blocked_addr() {
+  local s="$1" a
+  case "$s" in
+    *": connect: no route to host"*) a="${s%%: connect: no route to host*}"; a="${a##*dial tcp }"; a="${a%:*}"; a="${a#[}"; a="${a%]}";;
+    *"lookup "*".local: no such host"*) a="${s##*lookup }"; a="${a%%: no such host*}";;
+    *) return 1;;
+  esac
+  case "$a" in
+    *" "*|"") return 1;;
+    10.*|192.168.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|[fF][eE]80:*|[fF][cCdD]*:*|*.local) printf '%s\n' "$a";;
+    *) return 1;;
+  esac
+}
+# Does the server answer the Mac's own ping (which macOS does not block)? At most 4 s.
+host_answers() {
+  local p=ping; case "$1" in *:*) p=ping6;; esac
+  perl -e 'alarm shift; exec @ARGV' 4 "$p" -c 1 "$1" >/dev/null 2>&1
+}
+# True only when rclone (rc on port $1) answers and has nothing queued or uploading. Unreadable = not idle.
+uploads_idle() {
+  local out n
+  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" perl -e 'alarm shift; exec @ARGV' 10 "$RCLONE" rc --url "http://127.0.0.1:$1/" vfs/stats 2>/dev/null)" || return 1
+  n="$(printf '%s\n' "$out" | sed -n -E 's/.*"(uploadsInProgress|uploadsQueued)": *([0-9]+).*/\2/p')"
+  [ "$(printf '%s\n' "$n" | grep -c '^[0-9]')" = 2 ] && [ "$(printf '%s\n' "$n" | grep -c '^[1-9]')" = 0 ]
+}
+
 # Baseline VFS flags — IDENTICAL for every method so results are comparable.
 # v1 (round1): 10G/24h cache, chunk 32M doubling to 512M, transfers 3.
 # v2 (round2, 2026-12-10): 20G/2h cache (user policy), 8 parallel 8M read streams (faster previews), transfers 8 (~3 files/s).

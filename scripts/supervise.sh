@@ -9,7 +9,7 @@
 set -u
 source "$(dirname "$0")/env.sh"
 # J-MOUNT passes MOUNT_DIR, RC_PORT, REMOTE_NAME, MOUNT_TYPE, EXPECTED_ROOT_FOLDER_ID, PROVIDER (and VOLNAME, PREWARM=0 for non-Google types) for user-added mounts
-m="${1:-B}"; dir="${MOUNT_DIR:-$(method_dir "$m")}"; port="${RC_PORT:-$(method_port "$m")}"
+m="${1:-B}"; mt_hint="${MOUNT_TYPE:-}"; [ -z "$mt_hint" ] && { [ "$m" = B ] && mt_hint=fuse || mt_hint=nfs; }; dir="${MOUNT_DIR:-$(method_dir "$m")}"; port="${RC_PORT:-$(method_port "$m")}"
 log="$LOG_DIR/supervise-$m.log"; mkdir -p "$LOG_DIR" "$RUN_DIR" "$dir" "$CACHE_DIR/$m"
 # keep the supervisor's own log small: past 1 MB, keep only the newest 2000 lines
 if [ "$(stat -f %z "$log" 2>/dev/null || echo 0)" -gt 1048576 ]; then tail -n 2000 "$log" > "$log.tmp" && mv "$log.tmp" "$log"; fi
@@ -18,6 +18,17 @@ is_mounted(){ is_mount_point "$dir"; }
 rm -f "$RUN_DIR/$m.stop"
 export JM_DELETED_LOG="$RUN_DIR/$m.deleted"   # our rclone notes deletions there, J-MOUNT reads them into its history
 backoff=5
+lan_every="${JM_LAN_EVERY:-120}"; lan_retry="${JM_LAN_RETRY:-20}"   # seconds; the tests make them short
+healed=0   # when rclone was last restarted for the local-network block (at most once per 15 min)
+probe="$RUN_DIR/$m.probe"
+# Server drives only (Google is not on the local network). Background job: ask rclone to reach the server; prints the
+# server's address when macOS blocks rclone from it while the Mac itself still gets an answer, else nothing.
+watch_lan=0; [ "${PROVIDER:-drive}" != drive ] && [ "$mt_hint" != fuse ] && watch_lan=1
+lan_probe() {
+  local out a
+  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" perl -e 'alarm shift; exec @ARGV' 15 "$RCLONE" rc --url "http://127.0.0.1:$port/" operations/about fs="$REMOTE" 2>&1)"
+  a="$(lan_blocked_addr "$out")" && host_answers "$a" && printf '%s\n' "$a"
+}
 
 while true; do
   [ -f "$RUN_DIR/$m.stop" ] && { say "stop requested"; break; }
@@ -57,6 +68,7 @@ while true; do
     ( RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" "$RCLONE" rc --url "http://127.0.0.1:$port/" vfs/refresh recursive=true _async=true >/dev/null 2>&1 ) &
   fi
   # stop handling: watch for the stop file while rclone runs
+  last=$(date +%s); next_probe=$(( last + lan_every )); probe_pid=""; strikes=0; told=0
   while kill -0 "$pid" 2>/dev/null; do
     if [ -f "$RUN_DIR/$m.stop" ]; then
       say "stopping: unmounting (pending uploads stay safe in cache)"
@@ -64,12 +76,40 @@ while true; do
     fi
     # FUSE-T bug (macos-fuse-t/fuse-t#123): the volume can unmount while rclone keeps running → restart it
     if ! is_mounted; then say "mount vanished while rclone alive — restarting rclone"; kill "$pid" 2>/dev/null; break; fi
+    # Local-network block (see env.sh): look every 2 min, and at once after the Mac slept. Two blocked looks 20 s apart,
+    # then restart rclone the same way the stop above does, only with nothing waiting to upload.
+    now=$(date +%s); [ $(( now - last )) -gt 30 ] && next_probe=$now; last=$now
+    if [ "$watch_lan" = 1 ] && [ -z "$probe_pid" ] && [ "$now" -ge "$next_probe" ]; then
+      rm -f "$probe"; ( lan_probe > "$probe.tmp"; mv "$probe.tmp" "$probe" ) & probe_pid=$!
+    fi
+    if [ -n "$probe_pid" ] && ! kill -0 "$probe_pid" 2>/dev/null; then
+      wait "$probe_pid" 2>/dev/null; probe_pid=""; addr="$(cat "$probe" 2>/dev/null)"; rm -f "$probe"
+      if [ -z "$addr" ]; then strikes=0; told=0; next_probe=$(( now + lan_every ))
+      else
+        strikes=$(( strikes + 1 )); next_probe=$(( now + lan_retry ))
+        if [ "$strikes" -ge 2 ]; then
+          next_probe=$(( now + lan_every ))
+          if [ $(( now - healed )) -lt 900 ]; then
+            [ "$told" = 1 ] || say "macOS still blocks rclone from $addr — restarted less than 15 min ago, waiting"; told=1
+          elif ! uploads_idle "$port"; then
+            [ "$told" = 1 ] || say "macOS blocks rclone from $addr — not restarting while files wait to upload"; told=1
+          elif umount "$dir" 2>/dev/null; then
+            say "macOS blocks rclone from $addr (the Mac reaches it) — restarting rclone"; healed=$now
+            kill "$pid" 2>/dev/null; break
+          else
+            [ "$told" = 1 ] || say "macOS blocks rclone from $addr — drive is in use, will try again"; told=1
+          fi
+        fi
+      fi
+    fi
     sleep 2
   done
+  [ -n "${probe_pid:-}" ] && { kill "$probe_pid" 2>/dev/null; wait "$probe_pid" 2>/dev/null; }; rm -f "$probe" "$probe.tmp"
   wait "$pid"; rc=$?
   ran=$(( $(date +%s) - started ))
   say "rclone exited (rc=$rc after ${ran}s) — restarting in ${backoff}s"
   [ "$ran" -gt 300 ] && backoff=5 || backoff=$(( backoff < 60 ? backoff * 2 : 60 ))
   sleep "$backoff"
 done
-chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop"; say "supervisor exit"
+[ -n "${probe_pid:-}" ] && kill "$probe_pid" 2>/dev/null
+chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop" "$probe" "$probe.tmp"; say "supervisor exit"

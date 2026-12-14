@@ -82,6 +82,15 @@ through `conn::create_remote` / `create_with` (rclone rcd), which works the same
 same name (the cache is kept under that name). Kept passwords are copied in their stored form inside rclone, never
 shown to the page. A different place needs the user's yes, nothing waiting to upload, and clears the cache.
 
+## Servers on the local network (2026-12-14)
+macOS 15 asks once whether rclone may use the local network; until it is allowed, connections fail. It can also stop
+working later for a running rclone (a macOS bug): every connection gets "no route to host" while the Mac's own ping
+reaches the server, Finder waits ~8 s per request and macOS shows "Server connections interrupted". A fresh rclone gets
+through. supervise.sh therefore checks server drives every 2 min and right after a sleep, and restarts rclone when it sees
+that block twice, the server answers ping, nothing waits to upload and the drive can be unmounted; at most once per
+15 min. Google drives are not checked (not on the local network). Rules: never restart with uploads waiting, never
+force-unmount for it. Test: scripts/tests/lanblock.sh, with `e2e` a real sandbox mount.
+
 ## Left to the builder
 The exact shape of `caps`, where the helper functions live, how the short-lived remote-control process is started
 and stopped, test names.

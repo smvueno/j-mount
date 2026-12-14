@@ -1,3 +1,20 @@
+# v0.1.2: server drives recover from "Server connections interrupted"
+
+## Fixed
+
+- A drive on a server in your home network (Windows share, SFTP, FTP, WebDAV) could stop working while the Mac was
+  awake, and macOS then showed "Server connections interrupted" when you came back. The cause is a macOS 15 bug: it can
+  stop letting a running program reach the local network, while the Mac itself still reaches the server. J-MOUNT now
+  notices this (every 2 minutes and right after the Mac wakes) and restarts that drive's connection by itself. It
+  never does this while files wait to upload, and at most once every 15 minutes. Google drives are not affected.
+
+To update: quit J-MOUNT (your drives stay connected), replace the app with this one, start it, then switch each server
+drive off and on once so it uses the new check.
+
+## Not verified yet
+
+- The repair catching a real block on its own (tested with a simulated block on a test drive).
+
 # v0.1.1: security fix, saving from apps, full history
 
 **Please update.** v0.1.0 has a security hole: a web page could send a J-MOUNT shortcut link that made J-MOUNT
