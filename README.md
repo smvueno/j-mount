@@ -83,7 +83,7 @@ Hi, I'm Jens. I'm a photographer who builds free tools in my spare time. I made 
 
 Using J-MOUNT in your own company is free. Selling it, bundling it, or charging clients for installing, hosting or
 supporting it needs a commercial licence. Good deals are welcome:
-[email Jens](mailto:hello@harudigi.com?subject=J-MOUNT%20commercial%20licence).
+[email Jens](mailto:jens@harudigi.com?subject=J-MOUNT%20commercial%20licence).
 
 ## In more detail
 
@@ -291,4 +291,4 @@ Free to use, change and share. Not free to sell. In plain words:
 
 The legal text is in [LICENSE](LICENSE) (MIT with the Commons Clause). Copyright (c) 2026 Jens Madsen. The programs J-MOUNT ships with, such as rclone, keep their own licences ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
 
-**Want to sell it or build a paid service on it?** Good deals are welcome. [Email Jens Madsen](mailto:hello@harudigi.com?subject=J-MOUNT%20commercial%20licence).
+**Want to sell it or build a paid service on it?** Good deals are welcome. [Email Jens Madsen](mailto:jens@harudigi.com?subject=J-MOUNT%20commercial%20licence).
