@@ -20,85 +20,92 @@
 <meta name="twitter:title" content="J-MOUNT: your cloud drives in Finder, and in your AI's hands">
 <meta name="twitter:description" content="Google Drive, SFTP, FTP, WebDAV and SMB in Finder on your Mac. Light, no kernel extension. Let Claude or any MCP agent use your drives safely.">
 <meta name="twitter:image" content="https://smvueno.github.io/j-mount/img/og-image.png">
+<link rel="preload" as="image" href="img/promo/hero.webp" type="image/webp">
+<link rel="preload" as="font" type="font/woff2" href="fonts/figtree-latin.woff2" crossorigin>
 <link rel="icon" href="img/icon.png">
 <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "J-MOUNT", "description": "A light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder, built on rclone, with a built-in local MCP server so AI agents such as Claude Code can use it safely.", "operatingSystem": "macOS 14 or newer, Apple Silicon", "applicationCategory": "UtilitiesApplication", "softwareVersion": "0.1.5", "url": "https://smvueno.github.io/j-mount/", "downloadUrl": "https://github.com/smvueno/j-mount/releases/latest", "installUrl": "https://github.com/smvueno/j-mount/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://github.com/smvueno/j-mount/blob/main/LICENSE", "screenshot": "https://smvueno.github.io/j-mount/img/panel.png", "image": "https://smvueno.github.io/j-mount/img/og-image.png", "codeRepository": "https://github.com/smvueno/j-mount", "author": {"@id": "https://smvueno.github.io/j-mount/#jens"}, "creator": {"@id": "https://smvueno.github.io/j-mount/#jens"}}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "@id": "https://smvueno.github.io/j-mount/#jens", "name": "Jens Madsen", "jobTitle": "Photographer and software maker", "image": "https://smvueno.github.io/j-mount/img/jens.png", "url": "https://smvueno.github.io/j-mount/", "sameAs": ["https://ko-fi.com/jensmadsen", "https://github.com/smvueno"]}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I mount Google Drive in Finder on a Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Install J-MOUNT, click the plus button in its menu-bar panel, choose Google Drive and sign in with Google in your browser. The drive then shows up as a normal folder under ~/Mounts. You need your own free Google OAuth client ID and secret; the setup guide links to rclone's step-by-step instructions. Files download when you open them and upload when you copy them in."}}, {"@type": "Question", "name": "Can I mount SFTP, FTP, WebDAV or SMB shares in Finder?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. J-MOUNT mounts SFTP, FTP (with writing), WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares (SMB), next to Google Drive. Finder alone has no SFTP and cannot write over FTP. J-MOUNT tests the connection before it saves the drive."}}, {"@type": "Question", "name": "Is there a lighter alternative to Mountain Duck or Google Drive for desktop?", "acceptedAnswer": {"@type": "Answer", "text": "J-MOUNT is a small menu-bar app built on rclone. On my Mac, rclone used about 100 to 160 MB of memory per drive, where Mountain Duck used about 750 MB. That is my own measurement, not a published benchmark, so try it on your folders. It is not an Apple File Provider app, so it has no cloud icons in Finder."}}, {"@type": "Question", "name": "Is there an MCP server for Google Drive, SFTP or rclone on a Mac?", "acceptedAnswer": {"@type": "Answer", "text": "J-MOUNT has a built-in local MCP server. Run 'claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp' once and an agent can add and connect drives, upload with templates, make share links and read logs. It shows the agent only three tools: status, help and do. I tested it with Claude Code; any MCP client that can start a local stdio server should work."}}, {"@type": "Question", "name": "Can Claude or another AI agent manage my cloud drives safely?", "acceptedAnswer": {"@type": "Answer", "text": "That is what J-MOUNT is built for. AI access is off until you switch it on, and it only works on your Mac through a local socket, with no network port. In Trusted mode it asks you before it shares with new people, makes links past your daily limit or points a drive somewhere else. In Ask mode every change asks you. It can never delete files on a drive. Every request is written to a log you can open."}}, {"@type": "Question", "name": "Does the AI see my passwords?", "acceptedAnswer": {"@type": "Answer", "text": "No, if you let J-MOUNT ask you. The agent starts the request, J-MOUNT opens its own small window, and you type the password there. The agent only learns that a password is kept. It can never read passwords, tokens, the Google key or the Keychain, and secrets are scrubbed from answers and logs."}}, {"@type": "Question", "name": "Is J-MOUNT free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is free to use, change and share, at home and at work, with credit to Jens Madsen. Its source is public, under the MIT licence with the Commons Clause. There is no account and no J-MOUNT server."}}, {"@type": "Question", "name": "Can I use it at work, sell it or install it for clients?", "acceptedAnswer": {"@type": "Answer", "text": "Using it in your own company is free, on as many computers as you like. Selling it, bundling it, or charging clients for installing, hosting or supporting it needs a commercial licence. Email jens at harudigi dot com."}}, {"@type": "Question", "name": "Does it need a kernel extension, macFUSE or FUSE-T?", "acceptedAnswer": {"@type": "Answer", "text": "No. J-MOUNT serves each drive over NFS on your own Mac and uses the NFS client that is already built into macOS. There is no kernel extension, no macFUSE, no FUSE-T and no Reduced Security mode."}}, {"@type": "Question", "name": "Which Macs does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Apple Silicon Macs (M1 or newer). I have tested it on macOS 15 Sequoia only. The app is set to need macOS 14 or newer, but I have not tried 14 or 26. It is an early public preview and it is not notarized, so macOS asks you once to allow it. There is no automatic update."}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "@id": "https://smvueno.github.io/j-mount/#jens", "name": "Jens Madsen", "jobTitle": "Photographer and software maker", "image": "https://smvueno.github.io/j-mount/img/jens.webp", "url": "https://smvueno.github.io/j-mount/", "sameAs": ["https://ko-fi.com/jensmadsen", "https://github.com/smvueno"]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I mount Google Drive in Finder on a Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Install J-MOUNT, click the plus button in its menu-bar panel, choose Google Drive and sign in with Google in your browser. The drive then shows up as a normal folder under ~/Mounts. You need your own free Google OAuth client ID and secret; the setup guide links to rclone's step-by-step instructions. Files download when you open them and upload when you copy them in."}}, {"@type": "Question", "name": "Can I mount SFTP, FTP, WebDAV or SMB shares in Finder?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. J-MOUNT mounts SFTP, FTP (with writing), WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares (SMB), next to Google Drive. Finder alone has no SFTP and cannot write over FTP. J-MOUNT tests the connection before it saves the drive."}}, {"@type": "Question", "name": "Is there a lighter alternative to Mountain Duck or Google Drive for desktop?", "acceptedAnswer": {"@type": "Answer", "text": "J-MOUNT is a small menu-bar app built on rclone. The app itself uses about 70 MB of memory, and each mounted Google Drive runs its own rclone, about 60 to 300 MB. With three drives mounted and nothing happening, everything used under 3% of one CPU core. I measured this on my own Mac (details on the page), so try it on your folders. It is not an Apple File Provider app, so it has no cloud icons in Finder."}}, {"@type": "Question", "name": "Is there an MCP server for Google Drive, SFTP or rclone on a Mac?", "acceptedAnswer": {"@type": "Answer", "text": "J-MOUNT has a built-in local MCP server. Run 'claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp' once and an agent can add and connect drives, upload with templates, make share links and read logs. It shows the agent only three tools: status, help and do. I tested it with Claude Code; any MCP client that can start a local stdio server should work."}}, {"@type": "Question", "name": "Can Claude or another AI agent manage my cloud drives safely?", "acceptedAnswer": {"@type": "Answer", "text": "That is what J-MOUNT is built for. AI access is off until you switch it on, and it only works on your Mac through a local socket, with no network port. In Trusted mode it asks you before it shares with new people, makes links past your daily limit or points a drive somewhere else. In Ask mode every change asks you. It can never delete files on a drive. Every request is written to a log you can open."}}, {"@type": "Question", "name": "Does the AI see my passwords?", "acceptedAnswer": {"@type": "Answer", "text": "No, if you let J-MOUNT ask you. The agent starts the request, J-MOUNT opens its own small window, and you type the password there. The agent only learns that a password is kept. It can never read passwords, tokens, the Google key or the Keychain, and secrets are scrubbed from answers and logs."}}, {"@type": "Question", "name": "Is J-MOUNT free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is free to use, change and share, at home and at work, with credit to Jens Madsen. Its source is public, under the MIT licence with the Commons Clause. There is no account and no J-MOUNT server."}}, {"@type": "Question", "name": "Can I use it at work, sell it or install it for clients?", "acceptedAnswer": {"@type": "Answer", "text": "Using it in your own company is free, on as many computers as you like. Selling it, bundling it, or charging clients for installing, hosting or supporting it needs a commercial licence. Email jens at harudigi dot com."}}, {"@type": "Question", "name": "Does it need a kernel extension, macFUSE or FUSE-T?", "acceptedAnswer": {"@type": "Answer", "text": "No. J-MOUNT serves each drive over NFS on your own Mac and uses the NFS client that is already built into macOS. There is no kernel extension, no macFUSE, no FUSE-T and no Reduced Security mode."}}, {"@type": "Question", "name": "Which Macs does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Apple Silicon Macs (M1 or newer). I have tested it on macOS 15 Sequoia only. The app is set to need macOS 14 or newer, but I have not tried 14 or 26. It is an early public preview and it is not notarized, so macOS asks you once to allow it. There is no automatic update."}}]}</script>
 <style>
-:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--acc:#2563eb;--ok:#22a06b;--warn:#d97706}
-@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#2c2c2e;--fg:#f5f5f7;--mut:#a1a1a6;--line:#3a3a3c;--acc:#5b9bff}}
+@font-face{font-family:Figtree;font-style:normal;font-weight:600 800;font-display:swap;src:url(fonts/figtree-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--accbtn:#2563eb;--acc:var(--accbtn);--yes:#1a7a53;--code:#111;--code-fg:#e8e8e8;--warn:#d97706;--r1:8px;--r2:14px;--rp:999px;--fs-s:14px;--fs-m:15px;--fs-b:17px;--fs-h3:18px;--fs-l:20px;--fs-h2:28px;--fs-h1:44px;--font-head:Figtree,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-7:48px;--sp-8:56px}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--card:#2c2c2e;--fg:#f5f5f7;--mut:#a1a1a6;--line:#3a3a3c;--acc:#5b9bff;--yes:#5fd6a0}}
 *{box-sizing:border-box;margin:0}
-body{font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:940px;margin:0 auto;padding:0 22px 56px}
+h1,h2,h3{font-family:var(--font-head)}
+body{font:var(--fs-b)/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:940px;margin:0 auto;padding:0 var(--sp-6) var(--sp-8)}
 a{color:var(--acc)}
-.hero{text-align:center;padding:48px 0 20px}
-.hero img.icon{width:88px;height:88px;border-radius:20px}
-h1{font-size:44px;letter-spacing:.02em;margin:12px 0 8px}
-.lead{font-size:20px;color:var(--mut);max-width:680px;margin:0 auto}
-.pill{display:inline-block;font-size:13px;font-weight:600;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);margin-bottom:6px}
-.btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:24px 0 8px}
-.btn{display:inline-block;padding:11px 24px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;font-weight:600}
-.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.hero{text-align:center;padding:var(--sp-7) 0 var(--sp-5)}
+.hero img.icon{width:88px;height:88px;border-radius:var(--r2)}
+h1{font-size:var(--fs-h1);letter-spacing:.02em;margin:var(--sp-3) 0 var(--sp-2)}
+.lead{font-size:var(--fs-l);color:var(--mut);max-width:680px;margin:0 auto}
+.btns{display:flex;gap:var(--sp-3);justify-content:center;flex-wrap:wrap;margin:var(--sp-6) 0 var(--sp-2)}
+.btn{display:inline-block;padding:var(--sp-3) var(--sp-6);border-radius:var(--rp);border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;font-weight:600;min-height:44px}
+.btn.p{background:var(--accbtn);border-color:var(--accbtn);color:#fff}
 .btn:hover{filter:brightness(1.06)}
-.small{font-size:14px;color:var(--mut)}
-h2{font-size:28px;margin:56px 0 8px;line-height:1.2}
-h2+.sub{color:var(--mut);margin-bottom:18px;max-width:680px}
-.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
-.card h3{font-size:18px;margin-bottom:6px}
-.card p{color:var(--mut);font-size:15px}
-.note{border-left:4px solid var(--warn);background:var(--card);border-radius:10px;padding:14px 18px;margin-top:14px}
-figure.vid{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
-figure.vid video{display:block;width:100%;height:auto;border-radius:8px;background:#e8e8ec}
-figure.vid figcaption{font-size:13.5px;color:var(--mut);padding:8px 4px 0}
-.hero figure.vid{max-width:900px;margin:22px auto 0}
-.feat{align-items:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;margin-top:16px}
-.feat h3{font-size:17px;margin:2px 0}
-.feat p{font-size:15px;color:var(--mut)}
-.split{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}
-@media(max-width:780px){.split{grid-template-columns:1fr}h1{font-size:36px}}
-code.one{display:block;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,Menlo,monospace;background:#111;color:#e8e8e8;border-radius:10px;padding:12px 14px;word-break:break-all;user-select:all}
-.four{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:18px}
-.me{display:flex;gap:20px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.small{font-size:var(--fs-s);color:var(--mut)}
+h2{font-size:var(--fs-h2);margin:var(--sp-8) 0 var(--sp-2);line-height:1.2}
+h2+.sub{color:var(--mut);margin-bottom:var(--sp-4);max-width:680px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--sp-4)}
+.big h3{font-size:var(--fs-l)}
+.big p{font-size:var(--fs-b)}
+.plain{list-style:none;padding:0;margin-top:var(--sp-4);display:grid;gap:var(--sp-3)}
+.plain li{color:var(--mut);font-size:var(--fs-m)}
+.plain b{color:var(--fg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp-4) var(--sp-5)}
+.card h3{font-size:var(--fs-h3);margin-bottom:var(--sp-2)}
+.card p{color:var(--mut);font-size:var(--fs-m)}
+.note{border:1px solid var(--warn);background:var(--card);border-radius:var(--r1);padding:var(--sp-4) var(--sp-4);margin-top:var(--sp-4)}
+figure.vid{position:relative;margin:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp-3);overflow:hidden}
+figure.vid video{display:block;width:100%;height:auto;border-radius:var(--r1);background:var(--line)}
+figure.vid figcaption{font-size:var(--fs-s);color:var(--mut);padding:var(--sp-2) 0}
+.hero figure.vid{max-width:900px;margin:var(--sp-6) auto 0}
+.feat{align-items:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:var(--sp-4);margin-top:var(--sp-4)}
+.feat h3{font-size:var(--fs-b);margin:var(--sp-1) 0}
+.feat p{font-size:var(--fs-m);color:var(--mut)}
+.split{display:grid;grid-template-columns:1.2fr 1fr;gap:var(--sp-5);align-items:start}
+@media(max-width:780px){.split{grid-template-columns:1fr}h1{--fs-h1:36px}}
+code.one{display:block;overflow-wrap:anywhere;font:var(--fs-s)/1.5 ui-monospace,Menlo,monospace;background:var(--code);color:var(--code-fg);border-radius:var(--r1);padding:var(--sp-3) var(--sp-4);word-break:break-all;user-select:all}
+.me{display:flex;gap:var(--sp-5);align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp-5) var(--sp-6)}
 .me img{width:96px;height:96px;border-radius:50%;flex:none;object-fit:cover}
 @media(max-width:520px){.me{flex-direction:column;text-align:center}}
-.biz{background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 12%,var(--card)),var(--card));border:1px solid var(--line);border-radius:16px;padding:22px 24px}
-.biz ul{margin:10px 0 0 20px;color:var(--mut);font-size:15px}
-details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin-top:10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:var(--r1);padding:var(--sp-3) var(--sp-4);margin-top:var(--sp-3)}
 summary{cursor:pointer;font-weight:600}
-details p{color:var(--mut);font-size:15.5px;margin-top:8px}
-footer{text-align:center;color:var(--mut);font-size:14px;margin-top:48px}
-.btn{min-height:44px}
-table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:14px}
-th,td{text-align:left;padding:12px 18px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15.5px}
-th{font-size:14px;color:var(--mut)}
+details p{color:var(--mut);font-size:var(--fs-m);margin-top:var(--sp-2)}
+footer{text-align:center;color:var(--mut);font-size:var(--fs-s);margin-top:var(--sp-7)}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden;margin-top:var(--sp-4)}
+th,td{text-align:left;padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--line);vertical-align:top;font-size:var(--fs-m)}
+th{font-size:var(--fs-s);color:var(--mut)}
 tr:last-child td{border-bottom:0}
 td:last-child,th:last-child{font-weight:700}
 @media(min-width:520px){td:last-child,th:last-child{white-space:nowrap}}
-.yes{color:#1a7a53}.deal{color:var(--acc)}
-@media(prefers-color-scheme:dark){.yes{color:#5fd6a0}}
-.two{display:grid;gap:16px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;align-items:flex-start}
-.box h3{font-size:20px;margin-bottom:8px}
-.box p{color:var(--mut);font-size:15.5px;margin-bottom:14px}
-.box .who{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.yes{color:var(--yes)}.deal{color:var(--acc)}
+.two{display:grid;gap:var(--sp-4);margin-top:var(--sp-4);grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp-6) var(--sp-6);display:flex;flex-direction:column;align-items:flex-start}
+.box h3{font-size:var(--fs-l);margin-bottom:var(--sp-2)}
+.box p{color:var(--mut);font-size:var(--fs-m);margin-bottom:var(--sp-4)}
+.box .who{display:flex;gap:var(--sp-4);align-items:center;margin-bottom:var(--sp-3)}
 .box .who h3{margin:0}
 .box .who img{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none}
 .box .btn{margin-top:auto;overflow-wrap:anywhere}
 .box-coffee{background:linear-gradient(160deg,color-mix(in srgb,var(--warn) 14%,var(--card)),var(--card) 70%)}
-.apps{list-style:none;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
-.apps a{display:block;height:100%;padding:16px 18px;text-decoration:none;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:14px}
+.apps{list-style:none;padding:0;display:grid;gap:var(--sp-4);grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.apps a{display:block;height:100%;padding:var(--sp-4) var(--sp-4);text-decoration:none;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:var(--r2)}
 .apps a:hover{border-color:var(--acc)}
-.apps strong{display:block;font-size:18px;margin-bottom:4px}
-.apps span{color:var(--mut);font-size:15px}
-.apps .home a{background:var(--acc);border-color:var(--acc);color:#fff}
+.apps strong{display:block;font-size:var(--fs-h3);margin-bottom:var(--sp-1)}
+.apps span{color:var(--mut);font-size:var(--fs-m)}
+.apps .home a{background:var(--accbtn);border-color:var(--accbtn);color:#fff}
 .apps .home span{color:inherit;opacity:.9}
-.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--card);padding:6px 10px;z-index:9}
+.mt6{margin-top:var(--sp-2)}.mt8{margin-top:var(--sp-2)}.mt10{margin-top:var(--sp-3)}.mt16{margin-top:var(--sp-4)}
+.mut15{color:var(--mut);font-size:var(--fs-m)}
+.lbl{margin:var(--sp-4) 0 var(--sp-2);font-weight:600}
+.vp{position:absolute;top:var(--sp-4);right:var(--sp-4);min-height:44px;min-width:44px;padding:0 var(--sp-4);border-radius:var(--rp);border:1px solid var(--line);background:var(--card);color:var(--fg);font-weight:600;font-size:var(--fs-s);font-family:inherit;cursor:pointer}
+.vp:hover{filter:brightness(1.06)}
+.skip{position:absolute;left:-999px}.skip:focus{left:var(--sp-2);top:var(--sp-2);background:var(--card);padding:var(--sp-2) var(--sp-3);z-index:9}
 </style></head><body><a class="skip" href="#main">Skip to content</a><main id="main">
 <section class="hero">
   <img class="icon" src="img/icon.png" width="88" height="88" alt="J-MOUNT icon">
-  <div><span class="pill">New: AI control for your cloud drives</span></div>
   <h1>J-MOUNT</h1>
   <p class="lead">Your cloud drives and servers in Finder, and in your AI's hands. Google Drive, SFTP, FTP, WebDAV and Windows shares show up as normal folders on your Mac. Then Claude or any AI agent can add drives, upload and share for you. Safely.</p>
   <div class="btns">
@@ -107,52 +114,55 @@ td:last-child,th:last-child{font-weight:700}
     <a class="btn" href="https://github.com/smvueno/j-mount">Source on GitHub</a>
   </div>
   <p class="small">Free to use, change and share. Apple Silicon, macOS 15 tested. Made by Jens Madsen. <a href="https://ko-fi.com/jensmadsen">Buy me a coffee</a></p>
-  <figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1500" height="876" poster="img/promo/hero.png" aria-label="The J-MOUNT panel drops down from the macOS menu bar: drives with switches, files moving, a drive switched on."><source src="img/promo/hero.mp4" type="video/mp4"></video><figcaption>The J-MOUNT panel drops down from the macOS menu bar: drives with switches, files moving, a drive switched on.</figcaption></figure>
+  <figure class="vid"><video muted loop playsinline preload="metadata" width="1500" height="876" poster="img/promo/hero.webp" aria-describedby="cap1"><source src="img/promo/hero.mp4" type="video/mp4"></video><figcaption id="cap1">The J-MOUNT panel drops down from the macOS menu bar: drives with switches, files moving, a drive switched on.</figcaption></figure>
 </section>
 
 <h2 id="you">For you: your drives, right in Finder</h2>
 <p class="sub">No kernel extension, no macFUSE, nothing else to install. J-MOUNT uses the NFS client that is already in macOS and runs rclone for you.</p>
-<div class="three">
-  <div class="card"><h3>Fast</h3><p>Folders are remembered and opened files stay close, so big, deep folders browse quickly. In my daily work it beats Finder's own server connections and Google's own Drive app. My experience, not a benchmark.</p></div>
-  <div class="card"><h3>Connects more</h3><p>SFTP, FTP with writing, WebDAV, Windows shares and Google Drive, all as normal Finder folders. Several of these Finder cannot do by itself.</p></div>
-  <div class="card"><h3>Light</h3><p>One small menu-bar app. On my Mac rclone used about 100 to 160 MB per drive, where Mountain Duck used about 750 MB.</p></div>
-  <div class="card"><h3>Your cache, your rules</h3><p>See how much each drive keeps on your Mac, set the limit and how long unused files stay, and clear it with one click.</p></div>
-  <div class="card"><h3>Careful with your files</h3><p>Drives keep running if the app quits. Clear cache refuses while anything is still waiting to upload. Junk like .DS_Store never reaches your drive.</p></div>
-  <div class="card"><h3>Safe sign-ins</h3><p>Saved sign-ins are encrypted and the key sits in your macOS Keychain. Secrets are never passed as program arguments.</p></div>
+<div class="big">
+  <div class="card"><h3>Fast</h3><p>Copying 792 MB (317 files) into a Google Drive folder was done for me in 19 seconds. J-MOUNT then uploaded it in the background in about 2 minutes, roughly 7 MB/s on my connection. Big files read back at about 14 MB/s, and a folder you have opened once opens again in a few milliseconds.</p></div>
+  <div class="card"><h3>Light</h3><p>The app itself uses about 70 MB of memory. Each mounted drive runs its own rclone, about 60 to 300 MB for a Google Drive. With three drives mounted and nothing happening, everything used under 3% of one CPU core. After a big upload, memory went back to normal within about 2 minutes. 103 MB on disk, rclone included.</p></div>
 </div>
+<p class="small mt10">How I measured: on my MacBook Pro (M1 Pro, macOS 15.7) with J-MOUNT 0.1.5 and Google Drive, on my home connection in Japan, December 2026. Your numbers will differ.</p>
+<ul class="plain">
+  <li><b>Connects more.</b> SFTP, FTP with writing, WebDAV, Windows shares and Google Drive, all as normal Finder folders. Several of these Finder cannot do by itself.</li>
+  <li><b>Your cache, your rules.</b> See how much each drive keeps on your Mac, set the limit and how long unused files stay, and clear it with one click.</li>
+  <li><b>Careful with your files.</b> Drives keep running if the app quits. Clear cache refuses while anything is still waiting to upload. Junk like .DS_Store never reaches your drive.</li>
+  <li><b>Safe sign-ins.</b> Saved sign-ins are encrypted and the key sits in your macOS Keychain. Secrets are never passed as program arguments.</li>
+</ul>
 <div class="feat">
-  <div><figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1100" height="900" poster="img/promo/add-drive.png" aria-label="The Add drive window: choose SFTP, fill in the server, connect, and the drive appears in the panel."><source src="img/promo/add-drive.mp4" type="video/mp4"></video><figcaption>The Add drive window: choose SFTP, fill in the server, connect, and the drive appears in the panel.</figcaption></figure></div>
-  <div><figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1250" height="900" poster="img/promo/finder-share.png" aria-label="A Finder window of a mounted drive. Right-click a folder, choose J-MOUNT, Copy link."><source src="img/promo/finder-share.mp4" type="video/mp4"></video><figcaption>A Finder window of a mounted drive. Right-click a folder, choose J-MOUNT, Copy link.</figcaption></figure></div>
-  <div><figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1126" height="976" poster="img/promo/templates.png" aria-label="The upload templates window builds a path of folders from name parts such as Clients, Year and Session name."><source src="img/promo/templates.mp4" type="video/mp4"></video><figcaption>The upload templates window builds a path of folders from name parts such as Clients, Year and Session name.</figcaption></figure></div>
+  <div><figure class="vid"><video muted loop playsinline preload="metadata" width="1100" height="900" poster="img/promo/add-drive.webp" aria-describedby="cap2"><source src="img/promo/add-drive.mp4" type="video/mp4"></video><figcaption id="cap2">The Add drive window: choose SFTP, fill in the server, connect, and the drive appears in the panel.</figcaption></figure></div>
+  <div><figure class="vid"><video muted loop playsinline preload="metadata" width="1250" height="900" poster="img/promo/finder-share.webp" aria-describedby="cap3"><source src="img/promo/finder-share.mp4" type="video/mp4"></video><figcaption id="cap3">A Finder window of a mounted drive. Right-click a folder, choose J-MOUNT, Copy link.</figcaption></figure></div>
+  <div><figure class="vid"><video muted loop playsinline preload="metadata" width="1126" height="976" poster="img/promo/templates.webp" aria-describedby="cap4"><source src="img/promo/templates.mp4" type="video/mp4"></video><figcaption id="cap4">The upload templates window builds a path of folders from name parts such as Clients, Year and Session name.</figcaption></figure></div>
   <div class="card"><h3>What it connects</h3><p>Google Drive, SFTP, FTP, WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares (SMB). Offline folders and more kinds of storage are on the roadmap, not built yet.</p>
-  <p style="margin-top:10px"><a class="btn p" href="https://github.com/smvueno/j-mount/releases/latest">Download J-MOUNT</a></p></div>
+  <p class="mt10"><a class="btn p" href="https://github.com/smvueno/j-mount/releases/latest">Download J-MOUNT</a></p></div>
 </div>
 
 <h2 id="ai">For your AI: hand it your drives</h2>
 <p class="sub">Tell your AI agent what you want in plain words. It uses the same functions as J-MOUNT's own windows, so the same safety rules apply to it.</p>
 <div class="split">
-  <div><figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1126" height="776" poster="img/promo/ai-chat.png" aria-label="An AI agent chat: the user asks to connect a NAS, upload today&#x27;s shoot with a template and make a view-only link. The agent runs the steps and answers with the link."><source src="img/promo/ai-chat.mp4" type="video/mp4"></video><figcaption>An AI agent chat: the user asks to connect a NAS, upload today&#x27;s shoot with a template and make a view-only link. The agent runs the steps and answers with the link.</figcaption></figure></div>
+  <div><figure class="vid"><video muted loop playsinline preload="metadata" width="1126" height="776" poster="img/promo/ai-chat.webp" aria-describedby="cap5"><source src="img/promo/ai-chat.mp4" type="video/mp4"></video><figcaption id="cap5">Illustration with sample names. An AI agent chat: the user asks to connect a NAS, upload today&#x27;s shoot with a template and make a view-only link. The agent runs the steps and answers with the link.</figcaption></figure></div>
   <div>
-    <p style="color:var(--mut);font-size:15.5px">J-MOUNT has a built-in local MCP server. An agent can add and connect drives, upload with your templates, make share links, and read the status and logs. I tested it with Claude Code. Any MCP client that can start a local program should work.</p>
-    <p style="margin:14px 0 6px;font-weight:600">One line to connect Claude Code</p>
+    <p class="mut15">J-MOUNT has a built-in local MCP server. An agent can add and connect drives, upload with your templates, make share links, and read the status and logs. I tested it with Claude Code. Any MCP client that can start a local program should work.</p>
+    <p class="lbl">One line to connect Claude Code</p>
     <code class="one">claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp</code>
-    <p class="small" style="margin-top:8px">It shows the agent only three tools (status, help, do), so your tool list stays short. It is off until you switch it on in App settings. <a href="https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md">Full details</a></p>
+    <p class="small mt8">It shows the agent only three tools (status, help, do), so your tool list stays short. It is off until you switch it on in App settings. <a href="https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md">Full details</a></p>
   </div>
 </div>
 
 <h2 id="control">You stay in control</h2>
 <p class="sub">The AI works for you, not instead of you. You choose how much it may do, and you can see everything it did.</p>
-<figure class="vid"><video autoplay muted loop playsinline preload="metadata" width="1250" height="776" poster="img/promo/control.png" aria-label="J-MOUNT asks whether an AI agent may add a drive, opens its own password window, and lists the question in the panel as waiting for you."><source src="img/promo/control.mp4" type="video/mp4"></video><figcaption>J-MOUNT asks whether an AI agent may add a drive, opens its own password window, and lists the question in the panel as waiting for you.</figcaption></figure>
-<div class="four">
-  <div class="card"><h3>Never sees passwords</h3><p>You type them into J-MOUNT's own window. The AI only learns that a password is kept.</p></div>
-  <div class="card"><h3>Asks before risky things</h3><p>Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode, every change.</p></div>
-  <div class="card"><h3>Only on your Mac</h3><p>No network port, no cloud, no account. Off until you switch it on.</p></div>
-  <div class="card"><h3>Everything logged</h3><p>See what each AI did, when, and what you allowed. It can never delete files on a drive.</p></div>
-</div>
+<figure class="vid"><video muted loop playsinline preload="metadata" width="1250" height="776" poster="img/promo/control.webp" aria-describedby="cap6"><source src="img/promo/control.mp4" type="video/mp4"></video><figcaption id="cap6">J-MOUNT asks whether an AI agent may add a drive, opens its own password window, and lists the question in the panel as waiting for you.</figcaption></figure>
+<ul class="plain">
+  <li><b>Never sees passwords.</b> You type them into J-MOUNT's own window. The AI only learns that a password is kept.</li>
+  <li><b>Asks before risky things.</b> Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode, every change.</li>
+  <li><b>Only on your Mac.</b> No network port, no cloud, no account. Off until you switch it on.</li>
+  <li><b>Everything logged.</b> See what each AI did, when, and what you allowed. It can never delete files on a drive.</li>
+</ul>
 
 <h2>Made by Jens Madsen</h2>
-<div class="me"><img src="img/jens.png" width="96" height="96" loading="lazy" alt="Jens Madsen"><div><p><b>Hi, I'm Jens.</b> I'm a photographer who builds free tools in my spare time. I made J-MOUNT because I needed it every day, after Mountain Duck got heavy on my Mac.</p>
-<p class="small" style="margin-top:6px"><a href="https://ko-fi.com/jensmadsen">ko-fi.com/jensmadsen</a> · <a href="https://github.com/smvueno">github.com/smvueno</a></p></div></div>
+<div class="me"><img src="img/jens.webp" width="96" height="96" loading="lazy" alt="Jens Madsen"><div><p><b>Hi, I'm Jens.</b> I'm a photographer who builds free tools in my spare time. I made J-MOUNT because I needed it every day, after Mountain Duck got heavy on my Mac.</p>
+<p class="small mt6"><a href="https://ko-fi.com/jensmadsen">ko-fi.com/jensmadsen</a> · <a href="https://github.com/smvueno">github.com/smvueno</a></p></div></div>
 <div class="note"><p><b>An early public preview, usable today.</b> I use it every day, but it is young. Apple Silicon only. Tested on macOS 15 only. Not notarized, so macOS asks you once to allow it (Privacy &amp; Security, "Open Anyway"). No automatic update. Most of the code was written together with Claude, and I am glad if people who know better improve it.</p></div>
 
 <h2>Bring your own keys</h2>
@@ -171,10 +181,10 @@ td:last-child,th:last-child{font-weight:700}
 </tbody></table>
 <div class="two">
 <div class="box box-coffee" id="support">
-<div class="who"><img src="img/jens.png" width="64" height="64" loading="lazy" alt="Jens Madsen"><h3>It helps you? Pay what it's worth to you.</h3></div>
+<div class="who"><img src="img/jens.webp" width="64" height="64" loading="lazy" alt="Jens Madsen"><h3>It helps you? Pay what it's worth to you.</h3></div>
 <p>J-MOUNT costs nothing, but it isn't free to make. Claude costs me a lot every month. If it saves you some trouble, buy me a coffee. It keeps it (and me) going! No pressure; a bug report is a great gift too.</p>
-<a class="btn p" href="https://ko-fi.com/jensmadsen">&#9749; Support on Ko-fi</a>
-<p class="small" style="margin:10px 0 0">Ko-fi takes cards and PayPal, no account needed. Or use <a href="https://paypal.me/smvueno">PayPal directly</a>.</p>
+<a class="btn p" href="https://ko-fi.com/jensmadsen">Support on Ko-fi</a>
+<p class="small mt10">Ko-fi takes cards and PayPal, no account needed. Or use <a href="https://paypal.me/smvueno">PayPal directly</a>.</p>
 </div>
 <div class="box" id="deal">
 <h3>Want to sell it? Let's make a deal.</h3>
@@ -182,12 +192,12 @@ td:last-child,th:last-child{font-weight:700}
 <a class="btn" href="#deal" data-mail="jens|harudigi.com|J-MOUNT licence" data-mail-label="Email {email}">Email jens at harudigi dot com</a>
 </div>
 </div>
-<p class="small" style="margin-top:16px">The legal text is MIT with the Commons Clause. <a href="https://github.com/smvueno/j-mount/blob/main/LICENSE">Read the full LICENSE</a></p>
+<p class="small mt16">The legal text is MIT with the Commons Clause. <a href="https://github.com/smvueno/j-mount/blob/main/LICENSE">Read the full LICENSE</a></p>
 
 <h2 id="faq">Questions</h2>
 <details><summary>How do I mount Google Drive in Finder on a Mac?</summary><p>Install J-MOUNT, click the plus button in its menu-bar panel, choose Google Drive and sign in with Google in your browser. The drive then shows up as a normal folder under ~/Mounts. You need your own free Google OAuth client ID and secret; the setup guide links to rclone&#x27;s step-by-step instructions. Files download when you open them and upload when you copy them in.</p></details>
 <details><summary>Can I mount SFTP, FTP, WebDAV or SMB shares in Finder?</summary><p>Yes. J-MOUNT mounts SFTP, FTP (with writing), WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares (SMB), next to Google Drive. Finder alone has no SFTP and cannot write over FTP. J-MOUNT tests the connection before it saves the drive.</p></details>
-<details><summary>Is there a lighter alternative to Mountain Duck or Google Drive for desktop?</summary><p>J-MOUNT is a small menu-bar app built on rclone. On my Mac, rclone used about 100 to 160 MB of memory per drive, where Mountain Duck used about 750 MB. That is my own measurement, not a published benchmark, so try it on your folders. It is not an Apple File Provider app, so it has no cloud icons in Finder.</p></details>
+<details><summary>Is there a lighter alternative to Mountain Duck or Google Drive for desktop?</summary><p>J-MOUNT is a small menu-bar app built on rclone. The app itself uses about 70 MB of memory, and each mounted Google Drive runs its own rclone, about 60 to 300 MB. With three drives mounted and nothing happening, everything used under 3% of one CPU core. I measured this on my own Mac (details on the page), so try it on your folders. It is not an Apple File Provider app, so it has no cloud icons in Finder.</p></details>
 <details><summary>Is there an MCP server for Google Drive, SFTP or rclone on a Mac?</summary><p>J-MOUNT has a built-in local MCP server. Run &#x27;claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp&#x27; once and an agent can add and connect drives, upload with templates, make share links and read logs. It shows the agent only three tools: status, help and do. I tested it with Claude Code; any MCP client that can start a local stdio server should work.</p></details>
 <details><summary>Can Claude or another AI agent manage my cloud drives safely?</summary><p>That is what J-MOUNT is built for. AI access is off until you switch it on, and it only works on your Mac through a local socket, with no network port. In Trusted mode it asks you before it shares with new people, makes links past your daily limit or points a drive somewhere else. In Ask mode every change asks you. It can never delete files on a drive. Every request is written to a log you can open.</p></details>
 <details><summary>Does the AI see my passwords?</summary><p>No, if you let J-MOUNT ask you. The agent starts the request, J-MOUNT opens its own small window, and you type the password there. The agent only learns that a password is kept. It can never read passwords, tokens, the Google key or the Keychain, and secrets are scrubbed from answers and logs.</p></details>
@@ -208,7 +218,7 @@ td:last-child,th:last-child{font-weight:700}
 
 <footer>
   <p>By Jens Madsen, a photographer. <a href="https://github.com/smvueno/j-mount">Source</a> · <a href="https://github.com/smvueno/j-mount/issues">Report a bug</a> · <a href="https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md">AI access</a> · <a href="llms.txt">llms.txt</a></p>
-  <p style="margin-top:8px">Free to use and share, not to sell (MIT with the Commons Clause). J-MOUNT is not affiliated with or endorsed by the rclone project. Built with rclone and Tauri.</p>
+  <p class="mt8">Free to use and share, not to sell (MIT with the Commons Clause). J-MOUNT is not affiliated with or endorsed by the rclone project. Built with rclone and Tauri.</p>
 </footer>
 </main>
 <script>
@@ -223,6 +233,37 @@ document.querySelectorAll('[data-mail]').forEach(function (el) {
     el.textContent = addr;
   }
 });
+</script>
+<script>
+// Videos play only while on screen, never for reduced motion, and each has a Pause/Play button (WCAG 2.2.2).
+(function () {
+  var calm = matchMedia('(prefers-reduced-motion: no-preference)');
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      var v = e.target;
+      if (!e.isIntersecting) v.pause();
+      else if (calm.matches && !v.dataset.paused) v.play().catch(function () {});
+      label(v);
+    });
+  }, { threshold: 0.4 }) : null;
+  function label(v) { v.btn.textContent = v.paused ? 'Play' : 'Pause'; }
+  document.querySelectorAll('figure.vid video').forEach(function (v) {
+    var b = v.btn = document.createElement('button');
+    b.type = 'button'; b.className = 'vp';
+    b.setAttribute('aria-describedby', v.getAttribute('aria-describedby'));
+    b.addEventListener('click', function () {
+      if (v.paused) { delete v.dataset.paused; v.play().catch(function () {}); }
+      else { v.dataset.paused = '1'; v.pause(); }
+      label(v);
+    });
+    v.parentNode.appendChild(b);
+    label(v);
+    if (io) io.observe(v);
+  });
+  calm.addEventListener('change', function () {
+    if (!calm.matches) document.querySelectorAll('figure.vid video').forEach(function (v) { v.pause(); label(v); });
+  });
+})();
 </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "b7aed905c6ab4e6bb34e9874672ecbb5"}'></script>
 </body></html>
