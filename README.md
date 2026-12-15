@@ -62,10 +62,10 @@ switch it on in App settings. Details: [docs/ai-tool.md](docs/ai-tool.md).
 
 ## You stay in control
 
-- **It never sees your passwords.** J-MOUNT asks you in its own window. The AI only learns that a password is kept.
-- **It asks before risky things.** Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode, every change.
-- **Only on your Mac.** No network port, no cloud, no account. Off until you switch it on.
-- **Everything is logged.** You see what each AI did, when, and what you allowed. It can never delete files on a drive.
+- **Passwords stay with you.** If you let J-MOUNT ask, you type them in its own window and the AI only learns that a password is kept.
+- **It asks before risky things.** Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode it also asks before adding or removing a drive, uploading or clearing a cache.
+- **Only on your Mac.** The AI reaches J-MOUNT through a local socket, not a network port. No cloud, no account. Off until you switch it on.
+- **Everything is logged.** You see what each AI did, when, and what you allowed. J-MOUNT's AI tools have no delete command. Your drives are normal folders, so an AI that can run Terminal commands could still delete files there, like anywhere on your Mac.
 - Away from the Mac? A question waits in the panel for 24 hours.
 
 <p align="center">
@@ -137,7 +137,7 @@ mostly for myself, and now I share it.
   You can preview first. This is made for photographers and is the part I have tested least in the real app.
 - **J-MOUNT shortcuts.** Small shortcut files that open a place on a drive. Unlike Finder aliases they do not
   freeze Finder when a drive is off.
-- **Junk-file blocker.** `.DS_Store`, `._` files, `Thumbs.db` and `desktop.ini` are not uploaded.
+- **Junk-file blocker.** `.DS_Store`, `._` files, `Thumbs.db` and `desktop.ini` are removed from the upload queue (a setting, on by default).
 - **Options per drive.** Read-only, connect at login, connect only over VPN, speed limit, cache size.
 - **Keychain safe.** Your saved sign-ins are encrypted. See [Security](#security).
 - **AI access (off by default).** An AI program on your Mac, such as Claude Code, can set up and check drives through a
@@ -153,8 +153,8 @@ mostly for myself, and now I share it.
 > - It is not notarized by Apple, so macOS asks you once to allow it. See below.
 > - There is no automatic update. You download a new version yourself.
 > - It is mostly vibe-coded with Claude: most of the code was written by an AI and directed by me. See [Credits](#credits).
-> - Be careful with files you cannot afford to lose, as with any new tool. J-MOUNT is built to never delete a
->   file without being sure it is safe. But it is young.
+> - Be careful with files you cannot afford to lose, as with any new tool. J-MOUNT refuses to clear a cache or remove a
+>   drive while files wait to upload. But it is young.
 
 ## Download and first start
 
