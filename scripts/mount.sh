@@ -20,7 +20,7 @@ up() {
     # Stale mount: rclone died (crash/kill) but the mount entry remains. Its dirty files are safe in the
     # cache and will upload once a fresh rclone starts — so clean the dead mount and start fresh.
     echo "$m: stale mount (rclone not running) — force-unmounting and restarting"
-    diskutil unmount force "$dir" >/dev/null 2>&1 || umount -f "$dir" 2>/dev/null
+    tlimit 20 umount -f "$dir" 2>/dev/null
     sleep 1
     is_mounted "$m" && { echo "could not clear stale mount $dir"; return 1; }
     rm -f "$(pidfile "$m")"
@@ -57,7 +57,7 @@ up() {
 down() {
   local m="$1" dir; dir="$(method_dir "$m")"
   if is_mounted "$m"; then
-    umount "$dir" 2>/dev/null || diskutil unmount "$dir" >/dev/null 2>&1 || diskutil unmount force "$dir" >/dev/null 2>&1 || umount -f "$dir"
+    unmount_dir "$dir"
   fi
   local pf; pf="$(pidfile "$m")"
   if [ -f "$pf" ]; then

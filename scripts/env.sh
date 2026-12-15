@@ -87,14 +87,63 @@ lan_blocked_addr() {
 # Does the server answer the Mac's own ping (which macOS does not block)? At most 4 s.
 host_answers() {
   local p=ping; case "$1" in *:*) p=ping6;; esac
-  perl -e 'alarm shift; exec @ARGV' 4 "$p" -c 1 "$1" >/dev/null 2>&1
+  tlimit 4 "$p" -c 1 "$1" >/dev/null 2>&1
 }
 # True only when rclone (rc on port $1) answers and has nothing queued or uploading. Unreadable = not idle.
 uploads_idle() {
   local out n
-  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" perl -e 'alarm shift; exec @ARGV' 10 "$RCLONE" rc --url "http://127.0.0.1:$1/" vfs/stats 2>/dev/null)" || return 1
+  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" tlimit 10 "$RCLONE" rc --url "http://127.0.0.1:$1/" vfs/stats 2>/dev/null)" || return 1
   n="$(printf '%s\n' "$out" | sed -n -E 's/.*"(uploadsInProgress|uploadsQueued)": *([0-9]+).*/\2/p')"
   [ "$(printf '%s\n' "$n" | grep -c '^[0-9]')" = 2 ] && [ "$(printf '%s\n' "$n" | grep -c '^[1-9]')" = 0 ]
+}
+
+# DISCONNECTING (2026-12-16). Never through diskutil: it goes through macOS's disk service, and ONE frozen NFS drive makes
+# that service wait forever, so every later diskutil call hangs too (ours and rclone's own clean-up, which runs
+# `diskutil umount force`). Seen: a WebDAV drive froze, then neither it nor a Windows-share drive could be switched off. umount is a direct
+# call to the kernel. Every step here has a time limit, so a disconnect always ends.
+# tlimit SECONDS CMD…: run CMD, end it after SECONDS (exit 142). A watcher ends it: `perl -e 'alarm; exec'` does not work
+# for rclone, because Go programs ignore SIGALRM (seen 2026-12-16: an rc call to a frozen rclone ran on and on).
+# Never use it around $(…) for a command that can hang inside the kernel (umount): the pipe would keep $(…) waiting.
+tlimit() {
+  perl -e 'my $t = shift; my $p = fork; defined $p or exit 125;
+    if (!$p) { exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "TERM", $p; sleep 1; kill "KILL", $p; exit 142 };
+    alarm $t; waitpid($p, 0); alarm 0;
+    exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
+# Files in drive $1's cache that are not uploaded yet ("Dirty"). Read from disk, so it works while rclone is stuck.
+cache_dirty() { grep -rls '"Dirty": *true' "$CACHE_DIR/$1/vfsMeta" 2>/dev/null | head -1 | grep -q .; }
+# unmount_dir DIR: a normal unmount (3 tries: Finder or Spotlight can hold a drive for a moment), then a forced one.
+# Before forcing, macOS hands rclone the writes it still holds (sync). True when DIR is no longer mounted.
+unmount_dir() {
+  local d="$1" i
+  for i in 1 2 3; do
+    is_mount_point "$d" || return 0
+    tlimit 10 umount "$d" 2>/dev/null && return 0
+    sleep 2
+  done
+  is_mount_point "$d" || return 0
+  tlimit 15 sync 2>/dev/null
+  tlimit 20 umount -f "$d" 2>/dev/null
+  ! is_mount_point "$d"
+}
+# Is process $1 an rclone serving folder $2? (A pid from a file can belong to another program by now.)
+is_rclone_for() { case "$(ps -o command= -p "$1" 2>/dev/null)" in *rclone*" $2 "*|*rclone*" $2") return 0;; esac; return 1; }
+# stop_rclone PID DRIVE: ask rclone to end; waiting files stay in the cache and go up at the next start. After 30 s it
+# is ended hard, together with the diskutil it may be stuck in, but ONLY when no file waits to upload. Never otherwise
+# (rule: no kill -9 with pending uploads). True when it has ended.
+stop_rclone() {
+  local pid="$1" m="$2" i
+  kill -0 "$pid" 2>/dev/null || return 0
+  kill "$pid" 2>/dev/null
+  for i in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.5; done
+  # still there: most likely stuck in its own `diskutil umount force`. Ending that diskutil is always safe.
+  pkill -P "$pid" diskutil 2>/dev/null
+  for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.5; done
+  cache_dirty "$m" && return 1
+  pkill -9 -P "$pid" 2>/dev/null; kill -9 "$pid" 2>/dev/null
+  for i in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.5; done
+  return 1
 }
 
 # Baseline VFS flags — IDENTICAL for every method so results are comparable.

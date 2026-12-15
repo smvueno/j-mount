@@ -1,3 +1,23 @@
+# v0.1.6: drives that freeze, the off switch, server drive memory
+
+## Fixed
+
+- A drive could freeze when its server never answered one request. Finder then hung on it, and no drive could be
+  switched off, because macOS's disk service waited on the frozen drive. J-MOUNT no longer uses that service to
+  disconnect, and every step of switching off has a time limit. Switching a drive off now always ends, in seconds
+  normally and in about 2 minutes at worst for a frozen drive.
+- J-MOUNT checks each drive once a minute. If a drive stops answering while its server still answers, and no file is
+  waiting to upload, J-MOUNT reconnects it. During an internet outage nothing is done: the drive stays in Finder.
+- "Reload" on a server drive (Windows share, SFTP, FTP, WebDAV) re-read the whole server ahead of time. On a big NAS this
+  took hours and about 2 GB of memory. It now reads only the top folder again, and each other folder when you open it.
+  Google drives are unchanged.
+- The off switch also works when a drive was left connected by a J-MOUNT that had stopped.
+- "Clear cache" no longer leaves the drive disconnected when it cannot finish. It connects the drive again.
+
+A file waiting to upload is never cut off: a drive with such a file is not reconnected or ended by force.
+To update: quit J-MOUNT (your drives stay connected), replace the app with this one, start it. Then switch each
+connected drive off and on once, so it runs with the new checks.
+
 # v0.1.5: new licence (free to use, not to sell)
 
 ## Changed

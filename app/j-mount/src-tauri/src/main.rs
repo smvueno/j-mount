@@ -310,7 +310,11 @@ fn clear_cache_now(id: &str) -> Result<u64, String> {
     let waiting = |n: u64| format!("{n} file(s) have not reached {service} yet. Let them finish uploading, then clear the cache.");
     let (dirty, _) = cache_meta(&dir);
     if dirty > 0 { return Err(waiting(dirty)); }
-    let was_on = stop_and_wait(id, &mdir, "The cache was not cleared.")?;
+    let was_on = match stop_and_wait(id, &mdir, "The cache was not cleared.") {
+        Ok(b) => b,
+        // never leave the drive off because clearing failed (issue #8): connect it again once its supervisor has ended
+        Err(e) => { reconnect_when_free(id); return Err(e); }
+    };
     // look again: something may have been saved while the drive was disconnecting
     let (dirty, _) = cache_meta(&dir);
     let r = if dirty > 0 { Err(waiting(dirty)) } else {
@@ -537,7 +541,13 @@ fn with_recent(mut s: Value) -> Value {
 fn toggle_mount(id: String, on: bool) -> Result<(), String> {
     let stop = data_dir().join(format!("run/{id}.stop"));
     want(&id, on);
-    if !on { return std::fs::write(&stop, b"").map_err(|e| e.to_string()); } // graceful; pending uploads stay safe in cache
+    if !on {
+        std::fs::write(&stop, b"").map_err(|e| e.to_string())?; // graceful; pending uploads stay safe in cache
+        // No supervisor to read the stop file (it ended or was killed while rclone kept the drive mounted): without this
+        // the switch did nothing. The script disconnects what is left (supervise.sh <id> stop).
+        if !supervisor_running(&id) { if let Some(m) = find(&id) { let _ = supervisor_cmd(&id, &m, true).spawn().map(|mut ch| { thread::spawn(move || { let _ = ch.wait(); }); }); } }
+        return Ok(());
+    }
     let m = find(&id).ok_or("Unknown drive")?;
     if needs_vpn(&m) && !vpn_active() { return Ok(()); } // the loop connects it when the VPN comes up
     start_mount(&id, &m)
@@ -589,9 +599,15 @@ fn start_mount(id: &str, m: &Value) -> Result<(), String> {
     let _ = std::fs::remove_file(data_dir().join(format!("run/{id}.stop")));
     if supervisor_running(id) { return Ok(()); }
     if safe::state() == "locked" { return Err("The Keychain entry is missing, so the saved sign-ins cannot be opened.".into()); }
+    supervisor_cmd(id, m, false).spawn().map(|mut ch| { STARTED_HERE.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.to_string()); thread::spawn(move || { let _ = ch.wait(); }); }).map_err(|e| e.to_string())
+}
+
+/// The supervisor for drive `id`, detached from the app. `stop`: only disconnect what is left of the drive, then end.
+fn supervisor_cmd(id: &str, m: &Value, stop: bool) -> Command {
     let mut c = Command::new("bash");
     c.arg(res("scripts/supervise.sh")).arg(id).current_dir(data_dir()).env("EXTRA_FLAGS", extra_flags(m))
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if stop { c.arg("stop"); }
     detach(&mut c);
     if id != "A" {
         c.env("MOUNT_DIR", m["dir"].as_str().unwrap_or("")).env("RC_PORT", m["rc_port"].to_string())
@@ -600,7 +616,7 @@ fn start_mount(id: &str, m: &Value) -> Result<(), String> {
         // other services: the drive's own name on the desktop, and no warm-up (a big server tree can take very long)
         if conn::provider(m) != "drive" { c.env("VOLNAME", safe_name(m["name"].as_str().unwrap_or("Drive"))).env("PREWARM", "0"); }
     }
-    c.spawn().map(|mut ch| { STARTED_HERE.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.to_string()); thread::spawn(move || { let _ = ch.wait(); }); }).map_err(|e| e.to_string())
+    c
 }
 
 #[tauri::command] fn get_mount(id: String) -> Value { find(&id).unwrap_or(Value::Null) }
@@ -674,10 +690,20 @@ fn remove_mount(id: String, confirm: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Connect drive `id` again as soon as its old supervisor has ended (at most 5 min), unless the user switched it off.
+fn reconnect_when_free(id: &str) {
+    let id = id.to_string();
+    want(&id, true);
+    thread::spawn(move || {
+        for _ in 0..300 { if !supervisor_running(&id) { break; } thread::sleep(Duration::from_secs(1)); }
+        if wanted(&id) { if let Some(m) = find(&id) { let _ = start_mount(&id, &m); } }
+    });
+}
 #[tauri::command]
 fn disconnect_wait(id: String) -> Result<(), String> {
     toggle_mount(id.clone(), false)?;
-    for _ in 0..60 { if !supervisor_running(&id) { return Ok(()); } thread::sleep(Duration::from_secs(1)); }
+    // A disconnect always ends now (supervise.sh: every step has a time limit, worst case about 2 min for a frozen drive)
+    for _ in 0..150 { if !supervisor_running(&id) { return Ok(()); } thread::sleep(Duration::from_secs(1)); }
     Err("Still disconnecting — uploads may still be finishing.".into())
 }
 
@@ -1170,7 +1196,12 @@ fn open_share(app: &AppHandle, path: &str) {
 /// Re-read a folder (or the whole mount when rel is empty) from the cloud immediately.
 fn refresh_dir(m: &Value, rel: &str) -> Result<(), String> {
     let port = m["rc_port"].as_u64().unwrap_or(0);
-    let body = if rel.is_empty() { json!({"recursive": "true", "_async": "true"}) } else { json!({"dir": rel}) };
+    // The whole drive: Google lists a whole tree in a few calls, so it is read ahead. A server (SMB, SFTP, FTP, WebDAV …)
+    // is read folder by folder: reading a whole NAS ahead took hours and 2.4 GB (issue #7). There, forget what is known
+    // and re-read only the top; every other folder is read afresh when it is opened.
+    let whole_tree = conn::provider(m) == "drive";
+    if rel.is_empty() && !whole_tree { rc_body(port, "vfs/forget", json!({}), 30_000).ok_or("Couldn't reload. Is the drive connected?")?; }
+    let body = if rel.is_empty() && whole_tree { json!({"recursive": "true", "_async": "true"}) } else if rel.is_empty() { json!({}) } else { json!({"dir": rel}) };
     rc_body(port, "vfs/refresh", body, 60_000).map(|_| ()).ok_or("Couldn't reload. Is the drive connected?".into())
 }
 #[tauri::command]

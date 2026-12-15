@@ -15,24 +15,47 @@ log="$LOG_DIR/supervise-$m.log"; mkdir -p "$LOG_DIR" "$RUN_DIR" "$dir" "$CACHE_D
 if [ "$(stat -f %z "$log" 2>/dev/null || echo 0)" -gt 1048576 ]; then tail -n 2000 "$log" > "$log.tmp" && mv "$log.tmp" "$log"; fi
 say() { echo "$(date '+%F %T') $*" | tee -a "$log"; }
 is_mounted(){ is_mount_point "$dir"; }
+# disconnect PID: unmount (forced when needed, never through diskutil: see env.sh), then end rclone.
+disconnect() {
+  unmount_dir "$dir" || say "could not unmount $dir"
+  stop_rclone "$1" "$m" || say "rclone ($1) has not ended and files wait to upload — left running, they stay safe in the cache"
+}
+# `supervise.sh <id> stop`: J-MOUNT runs this when a drive is switched off but no supervisor runs for it any more (it
+# ended or was killed while rclone kept the drive mounted). Without it the switch did nothing. Disconnects what is left.
+if [ "${2:-}" = stop ]; then
+  say "stop without a supervisor: disconnecting what is left"
+  old="$(cat "$RUN_DIR/$m.pid" 2>/dev/null)"
+  if [ -n "$old" ] && is_rclone_for "$old" "$dir"; then disconnect "$old"; else unmount_dir "$dir" || say "could not unmount $dir"; fi
+  if [ -n "$old" ] && is_rclone_for "$old" "$dir"; then exit 1; fi
+  rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop"; chmod 555 "$dir" 2>/dev/null; say "stopped"; exit 0
+fi
 rm -f "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock"
 export JM_DELETED_LOG="$RUN_DIR/$m.deleted"   # our rclone notes deletions there, J-MOUNT reads them into its history
 backoff=5
 lan_every="${JM_LAN_EVERY:-120}"; lan_retry="${JM_LAN_RETRY:-20}"   # seconds; the tests make them short
 probe="$RUN_DIR/$m.probe"
+alive="$RUN_DIR/$m.alive"; alive_every="${JM_ALIVE_EVERY:-60}"; alive_limit="${JM_ALIVE_LIMIT:-45}"   # seconds
 # Server drives only (Google is not on the local network). Background job: ask rclone to reach the server; prints the
 # server's address when macOS blocks rclone from it while the Mac itself still gets an answer, else nothing.
 watch_lan=0; [ "${PROVIDER:-drive}" != drive ] && [ "$mt_hint" != fuse ] && watch_lan=1
 lan_probe() {
   local out a
-  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" perl -e 'alarm shift; exec @ARGV' 15 "$RCLONE" rc --url "http://127.0.0.1:$port/" operations/about fs="$REMOTE" 2>&1)"
+  out="$(RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" tlimit 15 "$RCLONE" rc --url "http://127.0.0.1:$port/" operations/about fs="$REMOTE" 2>&1)"
   a="$(lan_blocked_addr "$out")" && host_answers "$a" && printf '%s\n' "$a"
 }
 
 while true; do
   [ -f "$RUN_DIR/$m.stop" ] && { say "stop requested"; break; }
   assert_fence >>"$log" 2>&1 || { say "fence check failed — not mounting"; sleep 60; continue; }
-  if is_mounted; then say "stale mount found — force-unmounting"; diskutil unmount force "$dir" >/dev/null 2>&1 || umount -f "$dir"; sleep 1; fi
+  # An rclone from before (this supervisor's last one that would not end, or one left by a supervisor that was killed)
+  # must be gone before a new one starts: two rclones on one cache folder could lose files.
+  old="$(cat "$RUN_DIR/$m.pid" 2>/dev/null)"
+  if [ -n "$old" ] && is_rclone_for "$old" "$dir"; then
+    say "an earlier rclone ($old) still serves this drive — ending it first"
+    disconnect "$old"
+    if is_rclone_for "$old" "$dir"; then sleep 30; continue; fi
+  fi
+  if is_mounted; then say "stale mount found — force-unmounting"; tlimit 20 umount -f "$dir" 2>/dev/null; sleep 1; fi
   if [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     say "ORPHANED FILES in unmounted $dir — refusing to mount until rescued"; osascript -e 'display notification "Files were saved while the Drive mount was down. Open Mounts folder to rescue them." with title "Drive mount"' 2>/dev/null
     sleep 60; continue
@@ -45,6 +68,9 @@ while true; do
   # -o locallocks. macOS then stores tags in "._" files; only our own rclone (version …-jm, see docs/rclone-build.md)
   # keeps those off the drive. With any other rclone the option stays off. Locks count on this Mac only.
   nfs_opts=(); case "$("$RCLONE" version 2>/dev/null | head -1)" in *-jm*) nfs_opts=(-o locallocks);; esac
+  # rclone's NFS server remembers every file and folder macOS has asked about, up to 1 000 000 by default: on a big NAS
+  # that grew to well over 1 GB (issue #7). 200 000 keeps it near 200 MB at most; an old entry dropped is only asked again.
+  nfs_opts+=(--nfs-cache-handle-limit 200000)
   case "$mt" in
     nfs) "$RCLONE" nfsmount "$REMOTE" "$dir" ${nfs_opts[@]+"${nfs_opts[@]}"} "${VFS_ARGS[@]}" ${EXTRA_FLAGS:-} --volname "${VOLNAME:-GDrive-$m}" & ;;
     *) "$RCLONE" mount    "$REMOTE" "$dir" "${VFS_ARGS[@]}" ${EXTRA_FLAGS:-} --volname "${VOLNAME:-GDrive-$m}" & ;;
@@ -58,7 +84,7 @@ while true; do
     for _ in $(seq 1 16); do
       if [ -f "$RUN_DIR/$m.stop" ] || [ $(( $(date +%s) - started )) -gt 60 ]; then break; fi
       for call in vfs/forget vfs/refresh; do
-        RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" "$RCLONE" rc --url "http://127.0.0.1:$port/" "$call" >/dev/null 2>&1
+        RCLONE_USER="$RC_USER" RCLONE_PASS="$RC_PASS" tlimit 10 "$RCLONE" rc --url "http://127.0.0.1:$port/" "$call" >/dev/null 2>&1
       done
     done
   fi
@@ -68,10 +94,12 @@ while true; do
   fi
   # stop handling: watch for the stop file while rclone runs
   last=$(date +%s); next_probe=$(( last + lan_every )); probe_pid=""; strikes=0; told=0
+  next_alive=$(( last + alive_every )); alive_pid=""; frozen=0; frozen_told=0
   while kill -0 "$pid" 2>/dev/null; do
     if [ -f "$RUN_DIR/$m.stop" ]; then
       say "stopping: unmounting (pending uploads stay safe in cache)"
-      umount "$dir" 2>/dev/null || diskutil unmount "$dir" >/dev/null 2>&1; kill "$pid" 2>/dev/null; wait "$pid"; break 2
+      [ -n "$alive_pid" ] && kill "$alive_pid" 2>/dev/null
+      disconnect "$pid"; break 2
     fi
     # FUSE-T bug (macos-fuse-t/fuse-t#123): the volume can unmount while rclone keeps running → restart it
     if ! is_mounted; then say "mount vanished while rclone alive — restarting rclone"; kill "$pid" 2>/dev/null; break; fi
@@ -79,7 +107,9 @@ while true; do
     # Cause: macOS ties the permission to the J-MOUNT copy that started rclone; an install drops the old copy's, and this
     # supervisor outlives installs. Restarting rclone here cannot help (it stays the old copy's), so only report it in
     # run/<id>.lanblock; the running app reconnects the drive, and that new supervisor belongs to the current copy.
-    now=$(date +%s); [ $(( now - last )) -gt 30 ] && next_probe=$now; last=$now
+    now=$(date +%s)
+    # the Mac slept: look for a local-network block at once; give the network 2 min before judging "does it answer"
+    [ $(( now - last )) -gt 30 ] && { next_probe=$now; next_alive=$(( now + 120 )); frozen=0; }; last=$now
     if [ "$watch_lan" = 1 ] && [ -z "$probe_pid" ] && [ "$now" -ge "$next_probe" ]; then
       rm -f "$probe"; ( lan_probe > "$probe.tmp"; mv "$probe.tmp" "$probe" ) & probe_pid=$!
     fi
@@ -99,14 +129,40 @@ while true; do
         fi
       fi
     fi
+    # FROZEN DRIVE (2026-12-16): rclone can wait forever on one request to the server. macOS then waits on the drive
+    # forever too: Finder hangs, the drive cannot be switched off, and macOS's disk service hangs for EVERY drive.
+    # Each minute, ask the drive about a name that does not exist (goes through macOS's NFS client to rclone, never
+    # answered from a cache). No answer within 45 s twice in a row, while a fresh rclone reaches the server (so it is not
+    # an outage: a drive must stay mounted while offline), and no file waits to upload → reconnect the drive.
+    if [ "$mt" = nfs ] && [ -z "$alive_pid" ] && [ "$now" -ge "$next_alive" ]; then
+      rm -f "$alive"; ( tlimit "$alive_limit" stat "$dir/.jm-alive-$RANDOM$RANDOM" >/dev/null 2>&1; [ $? -le 1 ] && echo ok > "$alive" ) & alive_pid=$!
+    fi
+    if [ -n "$alive_pid" ] && ! kill -0 "$alive_pid" 2>/dev/null; then
+      wait "$alive_pid" 2>/dev/null; alive_pid=""; next_alive=$(( now + alive_every ))
+      if [ -s "$alive" ]; then frozen=0; frozen_told=0; else frozen=$(( frozen + 1 )); fi
+      rm -f "$alive"
+      if [ "$frozen" -ge 2 ]; then
+        if cache_dirty "$m"; then
+          [ "$frozen_told" = 1 ] || say "drive does not answer — files wait to upload, so not reconnecting"; frozen_told=1
+        elif tlimit 30 "$RCLONE" lsf --max-depth 1 --contimeout 10s "$REMOTE" >/dev/null 2>&1; then
+          say "drive stopped answering although the server answers — reconnecting it"
+          disconnect "$pid"; break
+        else
+          [ "$frozen_told" = 1 ] || say "drive does not answer and the server cannot be reached (outage?) — waiting"; frozen_told=1
+        fi
+      fi
+    fi
     sleep 2
   done
+  [ -n "${alive_pid:-}" ] && { kill "$alive_pid" 2>/dev/null; wait "$alive_pid" 2>/dev/null; }; rm -f "$alive"
   [ -n "${probe_pid:-}" ] && { kill "$probe_pid" 2>/dev/null; wait "$probe_pid" 2>/dev/null; }; rm -f "$probe" "$probe.tmp"
-  wait "$pid"; rc=$?
+  if kill -0 "$pid" 2>/dev/null; then rc="left running"; else wait "$pid"; rc=$?; fi
   ran=$(( $(date +%s) - started ))
   say "rclone exited (rc=$rc after ${ran}s) — restarting in ${backoff}s"
   [ "$ran" -gt 300 ] && backoff=5 || backoff=$(( backoff < 60 ? backoff * 2 : 60 ))
   sleep "$backoff"
 done
 [ -n "${probe_pid:-}" ] && kill "$probe_pid" 2>/dev/null
-chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock" "$RUN_DIR/$m.lanblock.tmp" "$probe" "$probe.tmp"; say "supervisor exit"
+# keep the pid file while an rclone that would not end (files to upload) still runs: the next start ends it first
+is_rclone_for "${pid:-0}" "$dir" || rm -f "$RUN_DIR/$m.pid"
+chmod 555 "$dir" 2>/dev/null; rm -f "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock" "$RUN_DIR/$m.lanblock.tmp" "$probe" "$probe.tmp"; say "supervisor exit"
