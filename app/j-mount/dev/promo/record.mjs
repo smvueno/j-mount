@@ -43,14 +43,14 @@ try{
     const mp4=path.join(WEB,name+'.mp4');
     ff('-framerate',String(fps),'-i',path.join(fd,'%04d.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos,format=yuv420p`,'-c:v','libx264','-preset','slower','-crf',String(M.crf||22),'-tune','animation','-movflags','+faststart','-an',mp4);
     // poster: the meaningful frame, same size as the video
-    const pf=Math.round((M.poster??M.dur/2)*fps/1000); ff('-i',path.join(fd,String(pf).padStart(4,'0')+'.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos`,'-frames:v','1',path.join(WEB,name+'.png'));
+    const pf=Math.round((M.poster??M.dur/2)*fps/1000); ff('-i',path.join(fd,String(pf).padStart(4,'0')+'.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos`,'-frames:v','1',path.join(WEB,name+'.webp'));
     // gif: 12 fps, README width; shrink until it is under 3 MB
     const gif=path.join(DOCS,name+'.gif'); let gw=M.gif||800, gfps=12, cols=256;
     for(let tries=0;tries<6;tries++){
       const gh=Math.round(gw*M.h/M.w/2)*2;
       ff('-framerate',String(fps),'-i',path.join(fd,'%04d.png'),'-vf',`fps=${gfps},scale=${gw}:${gh}:flags=lanczos,split[a][b];[a]palettegen=max_colors=${cols}:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`,'-loop','0',gif);
       if(fs.statSync(gif).size<3*1024*1024)break; if(tries==0)cols=128; else if(tries==1)gfps=10; else gw=Math.round(gw*.88/2)*2}
-    console.log(name,'mp4',kb(mp4),`${mw}x${mh}`,'| gif',kb(gif),`${gw}w ${gfps}fps`,'| poster',kb(path.join(WEB,name+'.png')));
+    console.log(name,'mp4',kb(mp4),`${mw}x${mh}`,'| gif',kb(gif),`${gw}w ${gfps}fps`,'| poster',kb(path.join(WEB,name+'.webp')));
     fs.rmSync(fd,{recursive:true,force:true});
   }
 }finally{try{ws?.close()}catch{}const gone=new Promise(r=>chrome.once('exit',r));chrome.kill();await Promise.race([gone,sleep(4000)]);try{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300})}catch{}}

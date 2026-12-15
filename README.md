@@ -109,7 +109,7 @@ no kernel extension, no macFUSE and no FUSE-T.
   Google's app. Here they are all normal folders, side by side.
 - **You are in control of the cache.** You see how much each drive keeps on your Mac, you set the limit and how long
   unused files stay, and you can clear it with one click.
-- **It is light.** On my Mac rclone used about 100 to 160 MB of memory per drive, where Mountain Duck used about 750 MB.
+- **It is light.** The app uses about 70 MB of memory, and each mounted Google Drive runs its own rclone (about 60 to 300 MB). With three drives mounted and nothing happening, everything used under 3% of one CPU core. Measured on my MacBook Pro (M1 Pro, macOS 15.7) with J-MOUNT 0.1.5, December 2026. Your numbers will differ.
 
 ## Why I made it
 
