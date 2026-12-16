@@ -174,7 +174,18 @@ class FinderSync: FIFinderSync {
         var q = ["path": pick.folder.path]
         if !pick.items.isEmpty { q["items"] = pick.items.joined(separator: "/") }
         if sender.tag >= 1 && sender.tag <= menuTemplates.count { q["template"] = menuTemplates[sender.tag - 1] }
-        if let u = appURL("upload", q) { NSWorkspace.shared.open(u) }
+        if let u = appURL("upload", q) { send(u, activate: true) }
+    }
+
+    /// Hand a jmount:// link to the app. A plain open() makes J-MOUNT the front app, and macOS holds back the banners of the
+    /// front app ("Link copied" would only show after a click elsewhere). So actions that open no window must not activate
+    /// the app: Finder keeps focus. Actions that open a J-MOUNT window (Share, Upload) do activate it.
+    func send(_ url: URL, activate: Bool) {
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = activate
+        NSWorkspace.shared.open(url, configuration: cfg) { _, error in
+            if let error = error { NSLog("J-MOUNT Finder: open failed: %@", error.localizedDescription) }
+        }
     }
 
     /// jmount://<action>?key=value… with everything except unreserved characters and "/" percent-encoded
@@ -216,7 +227,8 @@ class FinderSync: FIFinderSync {
         NSLog("J-MOUNT Finder: action %@", action)
         if let u = appURL(action, ["path": url.path]) {
             NSLog("J-MOUNT Finder: %@", u.absoluteString)
-            NSWorkspace.shared.open(u)
+            let opensWindow: Set = ["share"]
+            send(u, activate: opensWindow.contains(action))
         }
     }
 }

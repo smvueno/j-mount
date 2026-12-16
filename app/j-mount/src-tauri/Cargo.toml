@@ -1,6 +1,6 @@
 [package]
 name = "j-mount"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2021"
 license-file = "../../../LICENSE"
 authors = ["Jens Madsen"]

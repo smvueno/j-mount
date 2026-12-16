@@ -1,3 +1,15 @@
+# v0.1.10: notifications at once, Finder keeps focus
+
+## Fixed
+
+- **"Link copied" shows at once.** After right-click → Copy Google Drive Link (or Copy Link, Copy Path, Reload, Create
+  Shortcut on Desktop) the notification appeared only after you clicked somewhere else. It now shows straight away.
+- **Finder keeps focus.** Those right-click actions work quietly in the background, so Finder stays the app you are
+  in. Share and Upload still bring their window to the front.
+- The same for J-MOUNT shortcuts and links: their messages (for example "was not found") no longer wait for a click.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it.
+
 # v0.1.9: J-MOUNT's own icon in Finder's sidebar
 
 ## New

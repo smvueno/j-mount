@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "J-MOUNT",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "identifier": "com.jmount.app",
   "build": {
     "frontendDist": "../ui"

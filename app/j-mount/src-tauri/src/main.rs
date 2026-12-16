@@ -164,10 +164,35 @@ fn rclone_cmd_env(args: &[&str], env: &[(&str, &str)]) -> Result<String, String>
 }
 // Native notifications (show J-MOUNT's name + logo, not "Script Editor")
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+// macOS holds back the banners of the front app. When J-MOUNT was brought to the front only by a link (no window open),
+// hand focus back to the app that was in front before (src/focus.m); returns true when it did.
+#[cfg(target_os = "macos")]
+extern "C" { fn jm_yield_focus() -> i32; }
+static NOTES: std::sync::OnceLock<std::sync::mpsc::Sender<(String, String)>> = std::sync::OnceLock::new();
+/// Notes go out one by one, in order, from one thread: giving focus back waits for the main thread, and the caller may be
+/// something the main thread waits for.
 fn send_note(title: &str, msg: &str) {
-    use tauri_plugin_notification::NotificationExt;
-    if let Some(a) = APP.get() { let _ = a.notification().builder().title(title).body(msg).show(); }
+    // only with a running app (APP is set): unit tests have no app and no main run loop
+    let Some(a) = APP.get() else { return };
+    let tx = NOTES.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<(String, String)>();
+        let a = a.clone();
+        thread::spawn(move || for (title, msg) in rx {
+            // a J-MOUNT window that is open or still opening (Share, Upload …) keeps focus; only the panel doesn't count here
+            #[cfg(target_os = "macos")]
+            if !a.webview_windows().keys().any(|l| l != "popover") && unsafe { jm_yield_focus() } == 1 { thread::sleep(Duration::from_millis(150)); }
+            show_note(&a, &title, &msg);
+        });
+        tx
+    });
+    let _ = tx.send((title.to_string(), msg.to_string()));
 }
+fn show_note(a: &AppHandle, title: &str, msg: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = a.notification().builder().title(title).body(msg).show();
+}
+/// At once, on the caller's thread, without giving focus back: for the last note before J-MOUNT quits.
+fn send_note_now(title: &str, msg: &str) { if let Some(a) = APP.get() { show_note(a, title, msg); } }
 fn notify(title: &str, msg: &str) {
     if !app_settings()["notifications"].as_bool().unwrap_or(true) { return; }
     send_note(title, msg);
@@ -1517,7 +1542,7 @@ fn reveal_window(app: &AppHandle, win: &tauri::WebviewWindow) {
 fn quit(app: AppHandle) {
     thread::spawn(move || {
         if !keep_mounts_on_quit() {
-            if !disconnect_all(30) { send_note("J-MOUNT", "A mount is still disconnecting. It finishes in the background."); }
+            if !disconnect_all(30) { send_note_now("J-MOUNT", "A mount is still disconnecting. It finishes in the background."); }
             fav::sync(); // their sidebar favourites are hidden before J-MOUNT is gone
         }
         app.exit(0);
