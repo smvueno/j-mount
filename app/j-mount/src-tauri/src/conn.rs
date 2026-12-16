@@ -1,4 +1,4 @@
-// What kind of storage a drive is, and what that storage can do. Google Drive is the default for every entry
+// What kind of storage a mount is, and what that storage can do. Google Drive is the default for every entry
 // that says nothing. See docs/connections.md.
 use crate::{data_dir, mounts_file, rc_body, rclone, rclone_cmd, rconf, read_json, write_json};
 use serde_json::{json, Value};
@@ -53,7 +53,7 @@ pub fn fill_caps(id: &str) {
     let (p, remote) = (provider(&m).to_string(), m["remote"].as_str().unwrap_or("").to_string());
     if p == "drive" || m["caps"].is_object() || remote.is_empty() { return; }
     let Some(f) = rclone_cmd(&["backend", "features", &format!("{remote}:")]).ok().and_then(|o| serde_json::from_str::<Value>(&o).ok()) else { return };
-    // rclone can take seconds: read the list again so a change saved meanwhile (settings, a new drive) is not written over
+    // rclone can take seconds: read the list again so a change saved meanwhile (settings, a new mount) is not written over
     let Some(mut all) = raw() else { return };
     let Some(m) = all.iter_mut().find(|m| m["id"] == id) else { return };
     m["caps"] = caps_from_features(&p, &f);
@@ -64,7 +64,7 @@ pub fn fill_caps(id: &str) {
 /// The whole argument list of the helper. Nothing else may be passed: user and password travel in the environment.
 fn rcd_args(port: u16) -> Vec<String> { vec!["rcd".into(), "--rc-addr".into(), format!("127.0.0.1:{port}")] }
 
-/// The rc password (config/rc.secret); made here when no drive has been connected yet.
+/// The rc password (config/rc.secret); made here when no mount has been connected yet.
 fn rc_secret() -> Result<String, String> {
     let f = data_dir().join("config/rc.secret");
     if let Some(s) = std::fs::read_to_string(&f).ok().filter(|s| !s.trim().is_empty()) { return Ok(s.trim().to_string()); }
@@ -103,12 +103,12 @@ fn create_with(name: &str, kind: &str, params: &Value, kept: &Value) -> Result<(
     }
     drop(_helper); // it must not hold the file while it is encrypted
     if !made { return Err("rclone could not save this connection.".into()); }
-    // a brand-new install (no drive yet) is protected from its first sign-in on; a failure leaves the sign-in unprotected, which the settings show
+    // a brand-new install (no mount yet) is protected from its first sign-in on; a failure leaves the sign-in unprotected, which the settings show
     if fresh { let _ = crate::safe::protect(); }
     Ok(())
 }
 
-// ---------- servers: the remote(s) behind one drive ----------
+// ---------- servers: the remote(s) behind one mount ----------
 fn text(p: &Value, k: &str) -> String { p[k].as_str().unwrap_or("").trim().to_string() }
 
 /// The fields of the server types that hold a secret (never shown, never trimmed, kept in rclone's obscured form).
@@ -134,13 +134,13 @@ pub fn remote_params(kind: &str, p: &Value) -> Result<Value, String> {
         "ftp" => json!({"host": host()?, "port": port(), "user": need("user", "User name")?, "pass": pass, "explicit_tls": if p["tls"].as_bool().unwrap_or(false) { "true" } else { "" }}),
         "webdav" => json!({"url": need("url", "Address").and_then(|u| if u.starts_with("http://") || u.starts_with("https://") { Ok(u) } else { Err("The address starts with http:// or https://.".into()) })?, "vendor": Some(text(p, "vendor")).filter(|v| !v.is_empty()).unwrap_or_else(|| "other".into()), "user": text(p, "user"), "pass": pass}),
         "smb" => { need("share", "Share name")?; json!({"host": host()?, "port": port(), "user": need("user", "User name")?, "pass": pass, "domain": text(p, "domain")}) }
-        _ => return Err("This kind of drive is not supported.".into()),
+        _ => return Err("This kind of mount is not supported.".into()),
     };
     v.as_object_mut().unwrap().retain(|_, x| x.as_str() != Some(""));
     Ok(v)
 }
 
-/// "" or the path the drive's top points at (smb: the share first). Slashes at both ends are dropped, the inside is kept.
+/// "" or the path the mount's top points at (smb: the share first). Slashes at both ends are dropped, the inside is kept.
 pub fn sub_path(kind: &str, p: &Value, folder: &str) -> String {
     let folder = folder.trim().trim_matches('/');
     match kind {
@@ -150,7 +150,7 @@ pub fn sub_path(kind: &str, p: &Value, folder: &str) -> String {
     }
 }
 
-/// What names the place: the same key means the same drive (host lower-cased, as servers ignore case).
+/// What names the place: the same key means the same mount (host lower-cased, as servers ignore case).
 pub fn target_key(kind: &str, p: &Value, folder: &str) -> String {
     if kind == "webdav" { return format!("webdav|{}|{}", text(p, "url").to_lowercase().trim_end_matches('/'), text(p, "user")); }
     let port = Some(text(p, "port")).filter(|v| !v.is_empty()).unwrap_or_else(|| default_port(kind).into());
@@ -166,7 +166,7 @@ fn free_name(kind: &str) -> String {
     (1..1000).map(|n| format!("jm-{kind}{n}")).find(|n| !taken(n)).unwrap_or_else(|| format!("jm-{kind}999"))
 }
 
-/// Put a server's keys in this drive's own known-hosts file (mode 600); rclone then refuses a changed key.
+/// Put a server's keys in this mount's own known-hosts file (mode 600); rclone then refuses a changed key.
 fn write_identity(remote: &str, keys: &[u8]) -> Option<String> {
     if keys.is_empty() { return None; }
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -176,21 +176,21 @@ fn write_identity(remote: &str, keys: &[u8]) -> Option<String> {
     Some(f.to_string_lossy().into())
 }
 
-/// Server identity, trust on first use: the keys the server shows now go in this drive's own file.
+/// Server identity, trust on first use: the keys the server shows now go in this mount's own file.
 fn pin_host_key(remote: &str, host: &str, port: &str) -> Option<String> {
     let out = Command::new("ssh-keyscan").args(["-T", "8", "-p", port, host]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let keys: String = String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.starts_with('#')).map(|l| format!("{l}\n")).collect();
     write_identity(remote, keys.as_bytes())
 }
 
-/// Delete a drive's remote, its `-base` partner and its host-key file (local config only). The caller checks no drive uses it.
+/// Delete a mount's remote, its `-base` partner and its host-key file (local config only). The caller checks no mount uses it.
 pub fn forget_remote(remote: &str) {
     for r in [remote.to_string(), format!("{remote}-base")] { let _ = rclone_cmd(&["config", "delete", &r]); }
     let _ = std::fs::remove_file(known_hosts(remote));
     PASSED.lock().unwrap().retain(|(r, _, _)| r != remote);
 }
 
-/// Secrets left empty are kept: `stored` is the drive's current remote (`{}` for a new drive). → (rclone's parameters without the kept
+/// Secrets left empty are kept: `stored` is the mount's current remote (`{}` for a new mount). → (rclone's parameters without the kept
 /// secrets, the kept secrets as stored). A password only counts for the way of signing in that is chosen (SFTP: password or key).
 fn with_kept(kind: &str, p: &Value, stored: &Value) -> Result<(Value, Value), String> {
     let (mut typed, mut kept, key) = (p.clone(), json!({}), !text(p, "key_file").is_empty());
@@ -204,7 +204,7 @@ fn with_kept(kind: &str, p: &Value, stored: &Value) -> Result<(Value, Value), St
 }
 
 /// Make the remote(s) of one attempt: one remote of the real type, or (a folder inside the server) an alias on a `-base` remote. Nothing is left on failure.
-/// `stored`: the drive's current remote when its details are being changed (kept secrets; the same server keeps its pinned identity).
+/// `stored`: the mount's current remote when its details are being changed (kept secrets; the same server keeps its pinned identity).
 fn make_remote(kind: &str, p: &Value, folder: &str, stored: &Value) -> Result<String, String> {
     let (mut params, kept) = with_kept(kind, p, stored)?;
     let (sub, remote) = (sub_path(kind, p, folder), free_name(kind));
@@ -239,13 +239,13 @@ pub fn friendly(err: &str) -> String {
     else { format!("Could not connect: {}", ["last error was: ", "NewFs: ", "\": "].iter().fold(err, |t, cut| t.rsplit(cut).next().unwrap_or(t)).trim()) }
 }
 
-// ---------- the commands of the "Add a drive" window ----------
-/// Remotes whose connection test passed and that no drive uses yet: (remote, kind, target key).
+// ---------- the commands of the "Add a mount" window ----------
+/// Remotes whose connection test passed and that no mount uses yet: (remote, kind, target key).
 static PASSED: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
 
-/// Remotes `jm-<kind><n>` (and `-base`) that no drive uses: left by a window closed or an app quit between test and Add.
+/// Remotes `jm-<kind><n>` (and `-base`) that no mount uses: left by a window closed or an app quit between test and Add.
 fn drop_unused(kind: &str) {
-    // a drive list that cannot be read is not an empty one: without it nobody knows which sign-ins are in use
+    // a mount list that cannot be read is not an empty one: without it nobody knows which sign-ins are in use
     if mounts_file().exists() && read_json(&mounts_file()).and_then(|v| v.as_array().cloned()).is_none() { return; }
     let used: Vec<String> = crate::load_all().iter().filter_map(|m| m["remote"].as_str().map(String::from)).collect();
     let prefix = format!("jm-{kind}");
@@ -282,7 +282,7 @@ fn caps_of(kind: &str, remote: &str) -> Value {
         .map(|f| caps_from_features(kind, &f)).unwrap_or_else(|| default_caps(kind))
 }
 
-/// Add the drive whose test passed. Err "DUPLICATE:<name>" when the same place is already a drive.
+/// Add the mount whose test passed. Err "DUPLICATE:<name>" when the same place is already a mount.
 #[tauri::command]
 pub async fn conn_create(name: String, remote: String, force: Option<bool>) -> Result<String, String> {
     let (kind, key) = PASSED.lock().unwrap().iter().find(|(r, _, _)| *r == remote).map(|(_, k, t)| (k.clone(), t.clone())).ok_or("Check the connection first.")?;
@@ -292,7 +292,7 @@ pub async fn conn_create(name: String, remote: String, force: Option<bool>) -> R
     Ok(id)
 }
 
-// ---------- changing a drive's connection ----------
+// ---------- changing a mount's connection ----------
 fn config_dump() -> Result<Value, String> {
     serde_json::from_str(&rclone_cmd(&["config", "dump"])?).map_err(|_| "rclone's settings could not be read.".to_string())
 }
@@ -305,7 +305,7 @@ fn layout(dump: &Value, remote: &str) -> Option<(Value, String)> {
     dump[base].is_object().then(|| (dump[base].clone(), path.to_string()))
 }
 
-/// What the "Change connection" form shows, from the drive's real remote and its folder (smb: share/folder). Never a password or key password.
+/// What the "Change connection" form shows, from the mount's real remote and its folder (smb: share/folder). Never a password or key password.
 pub fn info_from_dump(kind: &str, real: &Value, path: &str) -> Value {
     let s = |k: &str| real[k].as_str().unwrap_or("").to_string();
     let (share, folder) = if kind == "smb" { path.split_once('/').unwrap_or((path, "")) } else { ("", path) };
@@ -317,10 +317,10 @@ pub fn info_from_dump(kind: &str, real: &Value, path: &str) -> Value {
 
 #[tauri::command(async)]
 pub fn conn_info(id: String) -> Result<Value, String> {
-    let m = crate::find(&id).ok_or("Unknown drive")?;
+    let m = crate::find(&id).ok_or("Unknown mount")?;
     let kind = provider(&m);
-    if kind == "drive" { return Err("A Google drive has no server details.".into()); }
-    let (real, path) = layout(&config_dump()?, m["remote"].as_str().unwrap_or("")).ok_or("This drive's sign-in is missing.")?;
+    if kind == "drive" { return Err("A Google Drive mount has no server details.".into()); }
+    let (real, path) = layout(&config_dump()?, m["remote"].as_str().unwrap_or("")).ok_or("This mount's sign-in is missing.")?;
     let mut i = info_from_dump(kind, &real, &path);
     i["name"] = m["name"].clone();
     Ok(i)
@@ -346,17 +346,17 @@ fn restore_as(snap: &Snap, from: &str, to: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Change the server, port, user, password or key, and folder of a server drive. The new details are tried on a throwaway sign-in first;
-/// then the drive's own sign-in is rebuilt under the same name (its cache belongs to that name) and the old one is put back on any failure.
+/// Change the server, port, user, password or key, and folder of a server mount. The new details are tried on a throwaway sign-in first;
+/// then the mount's own sign-in is rebuilt under the same name (its cache belongs to that name) and the old one is put back on any failure.
 /// Ok {moved}. Err "MOVE" (a different place: ask, then again with confirm_move), "DUPLICATE:<name>", or one sentence.
 #[tauri::command(async)]
 pub fn conn_update(id: String, params: Value, folder: String, confirm_move: Option<bool>) -> Result<Value, String> {
-    let m = crate::find(&id).ok_or("Unknown drive")?;
+    let m = crate::find(&id).ok_or("Unknown mount")?;
     let kind = provider(&m).to_string();
-    if kind == "drive" { return Err("A Google drive has no server details.".into()); }
+    if kind == "drive" { return Err("A Google Drive mount has no server details.".into()); }
     let (remote, mdir) = (m["remote"].as_str().unwrap_or("").to_string(), m["dir"].as_str().unwrap_or("").to_string());
     let dump = config_dump()?;
-    let (old, _) = layout(&dump, &remote).ok_or("This drive's sign-in is missing.")?;
+    let (old, _) = layout(&dump, &remote).ok_or("This mount's sign-in is missing.")?;
     let key = target_key(&kind, &params, &folder);
     let moved = m["targetKey"].as_str() != Some(key.as_str());
     let (tmp, _) = probe(&kind, &params, &folder, &old)?;
@@ -373,7 +373,7 @@ pub fn conn_update(id: String, params: Value, folder: String, confirm_move: Opti
             forget_remote(&remote);
             restore_as(&new, &tmp, &remote)?;
             if moved { crate::clear_cache_now(&id)?; }
-            // the list is read again: a setting saved while the drive disconnected must not be written over
+            // the list is read again: a setting saved while the mount disconnected must not be written over
             let mut all = crate::load_all();
             for x in all.iter_mut().filter(|x| x["id"] == id.as_str()) { x["targetKey"] = json!(key); x["caps"] = caps_of(&kind, &remote); }
             write_json(&mounts_file(), &json!(all))
@@ -590,7 +590,7 @@ mod tests {
             let d = run(conn_create("twin".into(), again["remote"].as_str().unwrap().into(), None)).unwrap_err();
             assert_eq!(d, format!("DUPLICATE:{kind} drive"));
             crate::wizard_cancel(again["remote"].as_str().unwrap().into());
-            assert_eq!(left(), l0 + 1, "{kind}: only the drive's own remote remains");
+            assert_eq!(left(), l0 + 1, "{kind}: only the mount's own remote remains");
             ids.push(id);
             // 3) sftp: a folder inside the server, through a real mount
             if kind == "sftp" {
@@ -617,12 +617,12 @@ mod tests {
         println!("closed port -> {e} ({:?})", t0.elapsed());
         assert_eq!(e, "Could not reach the server. Check the address and port."); assert!(t0.elapsed() < Duration::from_secs(15));
         for id in ids { crate::remove_mount(id, "DELETE".into()).unwrap(); }
-        assert_eq!((left(), hosts()), (0, 0), "nothing of any drive may be left");
+        assert_eq!((left(), hosts()), (0, 0), "nothing of any mount may be left");
         println!("sandbox: {}", home.display());
     }
-    /// Changing a server drive's connection, against pretend SFTP servers in a throwaway home: a wrong password changes nothing, an empty password
+    /// Changing a server mount's connection, against pretend SFTP servers in a throwaway home: a wrong password changes nothing, an empty password
     /// keeps the saved one, a new password for the same place keeps a file that was waiting in the cache, a different folder asks first and
-    /// clears the cache, and a different place is refused while a file waits. The drive keeps its remote name throughout.
+    /// clears the cache, and a different place is refused while a file waits. The mount keeps its remote name throughout.
     /// Run: JM_RCLONE=<path to rclone> cargo test e2e_edit_connection -- --ignored --nocapture   (one e2e test at a time: they set HOME)
     #[test] #[ignore] fn e2e_edit_connection() {
         struct Down(String); // the drive's supervisor is asked to stop on every way out, a failed assert included
@@ -634,7 +634,7 @@ mod tests {
         crate::ensure_dirs();
         std::os::unix::fs::symlink(&rclone_bin, rclone()).unwrap();
         std::fs::write(rconf(), "").unwrap();
-        // m2..m9 first, so this test's drive gets an id and an rc port that no real drive of the user's uses (as in e2e_servers)
+        // m2..m9 first, so this test's drive gets an id and an rc port that no real mount of the user's uses (as in e2e_servers)
         write_json(&mounts_file(), &json!((2..10).map(|n| json!({"id": format!("m{n}"), "name": format!("placeholder{n}"), "dir": home.join(format!("placeholder{n}")).to_string_lossy(), "rc_port": 5578 + n, "remote": ""})).collect::<Vec<_>>())).unwrap();
         let top = home.join("served");
         for (d, t) in [("写真 A", "A"), ("other", "other")] { std::fs::create_dir_all(top.join(d)).unwrap(); std::fs::write(top.join(d).join("marker.txt"), t).unwrap(); }
@@ -662,13 +662,13 @@ mod tests {
         println!("info: {i}");
         assert_eq!((i["params"]["port"].clone(), i["folder"].clone(), i["hasPass"].clone(), i["name"].clone()), (json!(p1.to_string()), json!("写真 A"), json!(true), json!("Edit drive")));
         assert!(!i.to_string().contains("pw1") && !i.to_string().contains(before.1["pass"].as_str().unwrap()));
-        // 1) a wrong new password: one sentence, nothing changed, the drive keeps working
+        // 1) a wrong new password: one sentence, nothing changed, the mount keeps working
         let e = conn_update(id.clone(), page(p1, "wrong"), "写真 A".into(), None).unwrap_err();
         println!("wrong password -> {e}");
         assert_eq!(e, "Could not sign in: wrong user name or password");
         assert_eq!((sign_in(), key(), left()), (before.clone(), key0.clone(), 2));
         assert!(crate::is_mounted(&dir)); assert_eq!(read("marker.txt"), "A");
-        // 4) an empty password keeps the saved one: the same drive, on the other server (same user and password), and back
+        // 4) an empty password keeps the saved one: the same mount, on the other server (same user and password), and back
         assert_eq!(conn_update(id.clone(), page(p2, ""), "写真 A".into(), None).unwrap_err(), "MOVE");
         assert_eq!((sign_in(), key()), (before.clone(), key0.clone()), "asking changes nothing");
         assert_eq!(conn_update(id.clone(), page(p2, ""), "写真 A".into(), Some(true)).unwrap(), json!({"moved": true}));
@@ -686,7 +686,7 @@ mod tests {
         assert_ne!(sign_in().1["pass"], before.1["pass"]); assert_eq!(key(), key0);
         wait("the waiting file arrives", &|| std::fs::read(top.join("写真 A/late.txt")).map(|b| b == b"late").unwrap_or(false));
         wait("mount again", &|| crate::is_mounted(&dir)); wait("cache clean", &|| crate::cache_meta(&cache).0 == 0);
-        // 3) another folder: asks first; then the cache is emptied and the drive shows the new folder under the same name
+        // 3) another folder: asks first; then the cache is emptied and the mount shows the new folder under the same name
         assert_eq!(read("marker.txt"), "A"); assert!(cached("marker.txt") >= 1, "the cache holds a file of the old folder");
         let was = sign_in();
         assert_eq!(conn_update(id.clone(), page(p1, "pw2"), "other".into(), None).unwrap_err(), "MOVE");
@@ -723,7 +723,7 @@ mod tests {
         crate::ensure_dirs();
         std::os::unix::fs::symlink(&rclone_bin, rclone()).unwrap();
         std::fs::write(rconf(), "").unwrap();
-        // a drive already exists, so this is not a brand-new install: the first sign-in must not touch any Keychain here
+        // a mount already exists, so this is not a brand-new install: the first sign-in must not touch any Keychain here
         write_json(&mounts_file(), &json!([{"id": "m2", "name": "placeholder", "dir": home.join("placeholder").to_string_lossy(), "rc_port": 5580, "remote": ""}])).unwrap();
         create_remote("jmtestweb", "webdav", &json!({"url": "http://127.0.0.1:9", "vendor": "other", "user": "bob", "pass": "marker-9731"})).expect("create");
         let shown = std::fs::read_to_string(rconf()).unwrap(); // the throwaway config of this test (`config show` hides passwords)

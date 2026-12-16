@@ -1,3 +1,35 @@
+# v0.1.8: tidy in Finder, and a faster start
+
+## New
+
+- **One "J-MOUNT" entry in Finder.** Under Locations, Finder now shows one "J-MOUNT" entry with all your mounts in
+  it, instead of a loose list (or none at all). Each mount has its own name there, so Finder no longer mixes them up.
+- **Favourites that behave.** Drag a mount into Favorites in Finder's sidebar. While the mount is off its favourite
+  is hidden, and when you switch it on it comes back at the same place. Rename a mount and its favourite follows;
+  remove a mount and its favourite goes too. If you remove a favourite yourself, J-MOUNT leaves it removed.
+- **The right icon.** Mounts in Favorites show a network-drive icon instead of a blank page.
+- **Eject = switch off.** Ejecting a mount in Finder now switches it off in J-MOUNT. It stays off, also after a
+  restart of J-MOUNT, until you switch it on. Files waiting to upload stay safe and go up when you switch it on.
+- **"Mount" everywhere.** J-MOUNT connects much more than Google Drive, so the app now says "mount" (Add mount, Mount
+  settings, Remove mount). Text that is only about Google Drive or a server says so.
+
+## Fixed
+
+- Opening a Google Drive mount right after connecting took 6 to 7 seconds. It now opens at once.
+- Copies made in the first minute after connecting could fail with "Input/output error" or leave an empty file on
+  Google Drive. Fixed.
+- The J-MOUNT menu in Finder could be missing after a mount reconnected. It now comes back by itself, and it also
+  works when you right-click a mount in the sidebar. "Copy Path" copies the item's path inside the mount.
+
+## Good to know
+
+- If a mount cannot get its own name (this should not happen), it still connects the old way. The panel then shows
+  "Compatibility mode" and you get one notice. Favourites may mix up in that mode; please tell me if you see it.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it. Then switch each
+connected mount off and on once, so it gets its own name in Finder. Favourites you made before this version point to
+the old shared name: remove them from the sidebar and drag the mounts in again.
+
 # v0.1.7: the on/off switch shows what really happens
 
 ## Fixed

@@ -23,8 +23,8 @@ export RCLONE_PASSWORD_COMMAND="${RCLONE_PASSWORD_COMMAND:-/usr/bin/security fin
 export RCLONE_ASK_PASSWORD=false
 
 # Official rclone build (Homebrew's build cannot do `rclone mount` on macOS).
-# Used for ALL methods so the comparison is the same rclone version.
-RCLONE="$DATA_DIR/bin/rclone"
+# Used for ALL methods so the comparison is the same rclone version. JM_RCLONE: try a newly built one (tests) before an install.
+RCLONE="${JM_RCLONE:-$DATA_DIR/bin/rclone}"
 
 # The remote is scoped with root_folder_id to the user's test folder only.
 REMOTE_NAME="${REMOTE_NAME:-gdrive-test}"
@@ -127,6 +127,8 @@ unmount_dir() {
   tlimit 20 umount -f "$d" 2>/dev/null
   ! is_mount_point "$d"
 }
+# Seconds since 1970 when this Mac started ("{ sec = 1797001611, usec = … }"): tells a mark from this boot from an older one.
+boot_time() { sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p'; }
 # Is process $1 an rclone serving folder $2? (A pid from a file can belong to another program by now.)
 is_rclone_for() { case "$(ps -o command= -p "$1" 2>/dev/null)" in *rclone*" $2 "*|*rclone*" $2") return 0;; esac; return 1; }
 # stop_rclone PID DRIVE: ask rclone to end; waiting files stay in the cache and go up at the next start. After 30 s it

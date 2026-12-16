@@ -10,17 +10,17 @@ use std::path::Path;
 
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "J-MOUNT manages this Mac's cloud drives (add, connect, change, share, status). Three tools only.\n\
+const INSTRUCTIONS: &str = "J-MOUNT manages this Mac's cloud and server mounts (add, connect, change, share, status). Three tools only.\n\
 1. Start with jmount_status (drives, connected, uploading, waiting, errors, AI level).\n\
 2. jmount_help lists every action; give it a group or an action name to see the inputs.\n\
 3. Run an action with jmount_do {action, args}.\n\
 Slow things (a sign-in in the browser, a question to the user, an upload) answer with a job: call jmount_do with action \"job.wait\" and args {job, seconds: 50} again and again until it is done.\n\
 Secrets (passwords, keys): prefer {\"from\":\"user\"} (J-MOUNT asks the user in its own window) or {\"from\":\"file\",\"path\":\"...\"} (a private file in /tmp or $TMPDIR) over {\"from\":\"value\",\"value\":\"...\"}.\n\
 Some actions make J-MOUNT ask the user on screen and may wait for the answer; do not retry them while a job is waiting.\n\
-Files themselves are not part of this: read and write them in ~/Mounts/<drive> like any program.";
+Files themselves are not part of this: read and write them in ~/Mounts/<mount> like any program.";
 
-const TOOL_STATUS_DESC: &str = "Overview of J-MOUNT: drives, which are connected, what is uploading or waiting, errors, and the AI access level. Call this first. Needs the J-MOUNT app.";
-const TOOL_HELP_DESC: &str = "List the things J-MOUNT can do (one line each, grouped), or details of one. No input: all actions. {group}: only that group (the part before the first dot, e.g. drive, share). {action}: the full description, tier and input schema of that action. Run actions with jmount_do.";
+const TOOL_STATUS_DESC: &str = "Overview of J-MOUNT: mounts, which are connected, what is uploading or waiting, errors, and the AI access level. Call this first. Needs the J-MOUNT app.";
+const TOOL_HELP_DESC: &str = "List the things J-MOUNT can do (one line each, grouped), or details of one. No input: all actions. {group}: only that group (the part before the first dot, e.g. drive (the mounts), share). {action}: the full description, tier and input schema of that action. Run actions with jmount_do.";
 const TOOL_DO_DESC: &str = "Run one J-MOUNT action: {action, args}. Find actions and their args with jmount_help. Slow actions return a job; then call jmount_do with action \"job.wait\" and args {job, seconds: 50} until done. Some actions ask the user in J-MOUNT and may wait for them.";
 
 struct Server<'a> {
@@ -55,7 +55,7 @@ fn static_tools() -> Value {
         {"name": "jmount_help", "description": TOOL_HELP_DESC,
          "inputSchema": {"type": "object", "properties": {
             "action": {"type": "string", "description": "Action name, e.g. drive.remove: shows its full description and inputs."},
-            "group": {"type": "string", "description": "Only this group, e.g. drive, share, settings."}
+            "group": {"type": "string", "description": "Only this group, e.g. drive (the mount actions), share, settings."}
          }, "additionalProperties": false}},
         {"name": "jmount_do", "description": TOOL_DO_DESC,
          "inputSchema": {"type": "object", "properties": {
@@ -284,9 +284,9 @@ mod tests {
         json!({"ok": true, "result": [
             {"name": "status", "tool": "jmount_status", "tier": "read", "description": "Show status.",
              "input": {"type": "object", "properties": {}, "required": [], "additionalProperties": false}},
-            {"name": "drive.list", "tool": "jmount_drive_list", "tier": "read", "description": "List drives.\nMore text.",
+            {"name": "drive.list", "tool": "jmount_drive_list", "tier": "read", "description": "List mounts.\nMore text.",
              "input": {"type": "object"}},
-            {"name": "drive.remove", "tool": "jmount_drive_remove", "tier": "confirm", "description": "Remove a drive.",
+            {"name": "drive.remove", "tool": "jmount_drive_remove", "tier": "confirm", "description": "Remove a mount.",
              "input": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
             {"name": "share.link", "tool": "jmount_share_link", "tier": "run", "description": "Copy a link.",
              "input": {"type": "object"}}
@@ -353,8 +353,8 @@ mod tests {
         ]);
         let all = text(&out[0]);
         assert!(all.contains("[drive]") && all.contains("[share]") && all.contains("[status]"));
-        assert!(all.contains("drive.remove - Remove a drive. (may ask the user)"));
-        assert!(all.contains("drive.list - List drives.\n") && !all.contains("More text"));
+        assert!(all.contains("drive.remove - Remove a mount. (may ask the user)"));
+        assert!(all.contains("drive.list - List mounts.\n") && !all.contains("More text"));
         assert_eq!(out[0]["result"]["isError"], false);
         let g = text(&out[1]);
         assert!(g.contains("drive.list") && !g.contains("share.link"));

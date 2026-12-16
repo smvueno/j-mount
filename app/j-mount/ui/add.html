@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Add drive</title><link rel="stylesheet" href="app.css">
+<!doctype html><html><head><meta charset="utf-8"><title>Add mount</title><link rel="stylesheet" href="app.css">
 <style>
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 8px 10px;text-align:center;font-weight:500}
@@ -16,7 +16,7 @@
 .ok{color:var(--ok);font-weight:600;font-size:15px}
 .bar .sp{flex:1}
 </style></head><body>
-<h1 id="h">Add drive</h1><div class="hint" id="step">What do you want to connect?</div>
+<h1 id="h">Add mount</h1><div class="hint" id="step">What do you want to connect?</div>
 
 <div id="pick"><div class="tiles" id="tiles"></div>
  <div class="bar"><button id="cp">Cancel</button></div></div>
@@ -24,27 +24,27 @@
 <div id="form" hidden><div class="card fm" id="rows"></div>
  <div class="bar"><button id="bf">Back</button><span class="sp"></span><button id="cf">Cancel</button><button class="p" id="nf">Connect</button></div></div>
 
-<div id="gkey" hidden><div class="card big"><b>Google sign-in key needed</b><p>Google drives need your own Google key (client ID and secret), once per Mac. Enter it, then come back here.</p><button class="p" id="key">Enter key</button></div>
+<div id="gkey" hidden><div class="card big"><b>Google sign-in key needed</b><p>Google Drive needs your own Google key (client ID and secret), once per Mac. Enter it, then come back here.</p><button class="p" id="key">Enter key</button></div>
  <div class="bar"><button id="bk">Back</button><span class="sp"></span><button id="ck">Cancel</button></div></div>
 
 <div id="chk" hidden><div class="card big"><div class="sp1"></div><b>Checking the connection…</b><p>This takes a few seconds.</p></div>
- <div class="bar"><button disabled>Back</button><span class="sp"></span><button id="cc">Cancel</button><button class="p" id="kc" disabled>Add drive</button></div></div>
+ <div class="bar"><button disabled>Back</button><span class="sp"></span><button id="cc">Cancel</button><button class="p" id="kc" disabled>Add mount</button></div></div>
 
 <div id="res" hidden><div class="card big"><div class="ok" id="rtxt"></div><p id="rsub"></p></div>
  <div class="quiet" id="rnote" style="margin:10px 4px 0"></div>
- <div class="bar"><button id="br">Back</button><span class="sp"></span><button id="cr">Cancel</button><button class="p" id="nr">Add drive</button></div></div>
+ <div class="bar"><button id="br">Back</button><span class="sp"></span><button id="cr">Cancel</button><button class="p" id="nr">Add mount</button></div></div>
 
-<div id="s2" hidden><div class="card big" id="signin"><b>Waiting for Google sign-in…</b><p>A browser window opened. Sign in with the account whose drive you want to add, and allow access. Then come back here.</p></div>
+<div id="s2" hidden><div class="card big" id="signin"><b>Waiting for Google sign-in…</b><p>A browser window opened. Sign in with the account whose Google Drive you want to add, and allow access. Then come back here.</p></div>
  <div class="bar"><button id="c2">Cancel</button></div></div>
-<div id="s3" class="pane" hidden><h2>Drive</h2><div class="card list" id="drives"></div>
- <h2>Folder <span style="text-transform:none;letter-spacing:0">(optional: leave at the top to add the whole drive)</span></h2>
+<div id="s3" class="pane" hidden><h2>Google Drive</h2><div class="card list" id="drives"></div>
+ <h2>Folder <span style="text-transform:none;letter-spacing:0">(optional: leave at the top to add the whole Google Drive)</span></h2>
  <div class="crumb" id="crumb"></div><div class="card list grow" id="folders" style="--grow-max:196px"><div class="item">Loading…</div></div>
- <div class="bar"><button id="c3">Cancel</button><button class="p" id="n3">Add drive</button></div></div>
+ <div class="bar"><button id="c3">Cancel</button><button class="p" id="n3">Add mount</button></div></div>
 <script>window.JM_WAIT=location.search.includes("edit=")</script><script src="app.js"></script><script>
 let SAVED="Saved on this Mac only, scrambled.";
-// encrypted already, or (no drive yet) encrypted from this first sign-in on
+// encrypted already, or (no mount yet) encrypted from this first sign-in on
 Promise.all([invoke("safe_status"),invoke("get_state")]).then(([a,s])=>{if(a.state==="on"||a.state==="busy"||(a.state==="off"&&!(s.mounts||[]).length))SAVED="Saved encrypted on this Mac."}).catch(()=>{});
-const NOLINK="This kind of drive has no share links, so Share and Copy link are not shown for it.";
+const NOLINK="This kind of mount has no share links, so Share and Copy link are not shown for it.";
 const T=(k,l,ph,h)=>({k,l,t:"t",ph:ph||"",h:h||""}), P=(k,l)=>({k,l,t:"p"});
 const NAME=T("name","Name","Office server","How it will appear in Finder");
 // a port: the common ones to pick from, and "Other…" to type one
@@ -90,7 +90,7 @@ const cancel=async()=>{await dropRemote();closeWin()};
 // ---- 1: what to connect ----
 $("tiles").innerHTML=ORDER.map(id=>{const k=KINDS[id];return `<div class="tile" data-k="${id}"><div class="ic" style="background:var(${k.c})">${k.g}</div>${esc(k.n)}${k.s?`<small>${esc(k.s)}</small>`:""}</div>`}).join("");
 $("tiles").querySelectorAll(".tile").forEach(t=>t.onclick=()=>choose(t.dataset.k));
-function toPick(){kind="";show("pick","Add drive","What do you want to connect?")}
+function toPick(){kind="";show("pick","Add mount","What do you want to connect?")}
 async function choose(id){kind=id;V={...(KINDS[id].def||{})};
   if(id==="gdrive"){let ok=false;try{ok=await invoke("google_key_set")}catch(e){}
     if(kind!==id||at!=="pick")return; if(!ok){toKey();return}}
@@ -108,7 +108,7 @@ $("ck").addEventListener("click",()=>clearInterval(keyT));
 
 // ---- 2: the form of one kind ----
 function toForm(){const k=KINDS[kind];
-  show("form",EDIT?"Change connection":k.n,EDIT?DRIVE:kind==="gdrive"?"Name the drive, then sign in with Google.":"Fill in the details of the drive.");
+  show("form",EDIT?"Change connection":k.n,EDIT?DRIVE:kind==="gdrive"?"Name the mount, then sign in with Google.":"Fill in the details of the mount.");
   $("nf").textContent=EDIT?"Save":kind==="gdrive"?"Sign in with Google":"Connect";$("nf").disabled=false;$("bf").hidden=!!EDIT;draw()}
 function row(f){const v=V[f.k], l=`<label>${esc(f.l)}</label>`;
   if(f.t==="c")return `<div class="f"><label style="flex:1">${esc(f.l)}</label><input type="checkbox" data-k="${f.k}"${v?" checked":""}></div>`;
@@ -132,7 +132,7 @@ function draw(){$("rows").innerHTML=KINDS[kind].f(V).filter(f=>!(EDIT&&f.k==="na
 $("rows").addEventListener("input",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
 $("rows").addEventListener("change",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
 $("bf").onclick=toPick;
-$("nf").onclick=()=>{if(EDIT)return saveEdit();if(!(V.name||"").trim()){const n=$("rows").querySelector('[data-k="name"]');if(n)n.focus();fail("Give the drive a name first.");return}
+$("nf").onclick=()=>{if(EDIT)return saveEdit();if(!(V.name||"").trim()){const n=$("rows").querySelector('[data-k="name"]');if(n)n.focus();fail("Give the mount a name first.");return}
   kind==="gdrive"?googleSignIn():testServer()};
 
 // ---- server: test, then add ----
@@ -157,10 +157,10 @@ $("nr").onclick=async()=>{$("nr").disabled=true;
     if(id==null){$("nr").disabled=false;return}
     remote="";await invoke("connect_and_open",{id});closeWin()}
   catch(e){fail(e);$("nr").disabled=false}};
-// create a drive; a DUPLICATE answer becomes the question. Returns the id, or null when the user says no.
+// create a mount; a DUPLICATE answer becomes the question. Returns the id, or null when the user says no.
 async function createDrive(make,where){try{return await make(false)}
   catch(e){if(!String(e).startsWith("DUPLICATE:"))throw e;const other=String(e).slice(10);
-    if(!await jmConfirm(`“${other}” already shows this same drive or folder.\n\nAdding it twice is risky: the two keep separate caches, so changes made through one can overwrite changes made through the other, and duplicates can appear ${where}.\n\nRecommended: Cancel and use “${other}”.\n\nAdd it anyway?`,{ok:"Add anyway",danger:true}))return null;
+    if(!await jmConfirm(`“${other}” already shows this same mount or folder.\n\nAdding it twice is risky: the two keep separate caches, so changes made through one can overwrite changes made through the other, and duplicates can appear ${where}.\n\nRecommended: Cancel and use “${other}”.\n\nAdd it anyway?`,{ok:"Add anyway",danger:true}))return null;
     return await make(true)}}
 
 // ---- change the connection of a server drive: ?edit=<drive id>. The same form, filled in; passwords stay empty = unchanged ----
@@ -174,12 +174,12 @@ async function saveEdit(confirmMove){const k=KINDS[kind];
   try{await invoke("conn_update",{id:EDIT,params:params(),folder:k.nofolder?"":(V.folder||"").trim(),confirmMove:!!confirmMove});
     saved("Connection changed");setTimeout(closeWin,700)}
   catch(e){e=String(e);toForm();
-    if(e==="MOVE"){if(await jmConfirm(`This points “${DRIVE}” at a different place.\n\nIts cache on this Mac is cleared first, and the drive then shows the new place. Nothing is deleted on either server.\n\nContinue?`,{ok:"Change place",danger:true}))saveEdit(true)}
-    else fail(e.startsWith("DUPLICATE:")?`“${e.slice(10)}” already shows this same drive or folder.`:e)}}
+    if(e==="MOVE"){if(await jmConfirm(`This points “${DRIVE}” at a different place.\n\nIts cache on this Mac is cleared first, and the mount then shows the new place. Nothing is deleted on either server.\n\nContinue?`,{ok:"Change place",danger:true}))saveEdit(true)}
+    else fail(e.startsWith("DUPLICATE:")?`“${e.slice(10)}” already shows this same mount or folder.`:e)}}
 
-// ---- Google Drive: sign in, choose drive and folder, add ----
+// ---- Google Drive: sign in, choose a Google Drive and folder, add ----
 async function googleSignIn(){show("s2","Google Drive","Sign in");
-  try{const r=await invoke("wizard_signin");if(at!=="s2")return;remote=r;show("s3","Google Drive","Choose drive and folder");loadDrives()}
+  try{const r=await invoke("wizard_signin");if(at!=="s2")return;remote=r;show("s3","Google Drive","Choose a Google Drive and folder");loadDrives()}
   catch(e){if(at!=="s2")return;$("signin").innerHTML=`<b>Sign-in failed</b><p>${esc(e)}</p><button onclick="location.reload()">Try again</button>`;fit()}}
 async function loadDrives(){const ds=await invoke("wizard_drives",{remote});
   $("drives").innerHTML=ds.map(d=>`<div class="item ${d.id===drive?"sel":""}" data-id="${esc(d.id)}">${esc(d.name)}</div>`).join("");

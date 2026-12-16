@@ -8,7 +8,7 @@
  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
  <key>CFBundleName</key><string>JMountFinder</string>
  <key>CFBundlePackageType</key><string>XPC!</string>
- <key>CFBundleShortVersionString</key><string>0.1.7</string>
+ <key>CFBundleShortVersionString</key><string>0.1.8</string>
  <key>CFBundleVersion</key><string>1</string>
  <key>LSMinimumSystemVersion</key><string>14.0</string>
  <key>NSExtension</key><dict>

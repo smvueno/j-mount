@@ -4,6 +4,7 @@
 // Actions are handed to the J-MOUNT app via jmount:// URLs.
 import Cocoa
 import FinderSync
+import os
 
 class FinderSync: FIFinderSync {
     // the extension is sandboxed: NSHomeDirectory() would be its container, so ask the system for the real home folder
@@ -13,19 +14,44 @@ class FinderSync: FIFinderSync {
     }()
     static let mountsFile = home + "/Library/Application Support/j-mount/config/mounts.json"
     static let templatesFile = home + "/Library/Application Support/j-mount/config/templates.json"
-    /// What each drive is and can do, from mounts.json. Entries without them are Google drives (the plan's "Shared interface").
-    struct Drive { let dir: String; let provider: String; let link: Bool; let people: Bool }
+    /// What each mount is and can do, from mounts.json. Entries without them are Google drives (the plan's "Shared interface").
+    struct Drive { let name: String; let dir: String; let provider: String; let link: Bool; let people: Bool }
     var drives: [Drive] = []
     /// What the open menu was built for. Finder can report a stale or empty selection by the time an item is clicked.
     var menuTarget: URL?
 
+    static let log = Logger(subsystem: "com.jmount.app.finder", category: "menu")
+    /// Mount points + filesystem ids of the mounts, as the kernel lists them. A remount keeps the path but changes the id.
+    var mountSignature = ""
+    var assigned = false
+
     override init() {
         super.init()
-        refresh()
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.refresh() }
+        refresh("start")
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.refresh("timer") }
+        // a mount switched off/on is a new filesystem under the same path: Finder must be told again
+        let nc = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
+            nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.refresh("volume change") }
+        }
     }
 
-    func refresh() {
+    /// The kernel's mount table only (getmntinfo reads memory, never the drives: a frozen NFS drive cannot hang this).
+    func signature(of dirs: [String]) -> String {
+        var buf: UnsafeMutablePointer<statfs>?
+        let n = getmntinfo(&buf, MNT_NOWAIT)
+        var table: [String: String] = [:]
+        if n > 0, let b = buf {
+            for i in 0..<Int(n) {
+                var e = b[i]
+                let on = withUnsafePointer(to: &e.f_mntonname) { $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) } }
+                table[on] = "\(e.f_fsid.val.0).\(e.f_fsid.val.1)"
+            }
+        }
+        return dirs.sorted().map { "\($0)=\(table[$0] ?? "-")" }.joined(separator: ";")
+    }
+
+    func refresh(_ reason: String = "refresh") {
         var a: [[String: Any]] = []
         do {
             let d = try Data(contentsOf: URL(fileURLWithPath: Self.mountsFile))
@@ -35,19 +61,36 @@ class FinderSync: FIFinderSync {
             guard let dir = m["dir"] as? String else { return nil }
             let p = (m["provider"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "drive"
             let caps = m["caps"] as? [String: Any]
-            return Drive(dir: dir, provider: p, link: caps?["link"] as? Bool ?? (p == "drive"), people: caps?["people"] as? Bool ?? (p == "drive"))
+            return Drive(name: (m["name"] as? String) ?? "mount", dir: dir, provider: p, link: caps?["link"] as? Bool ?? (p == "drive"), people: caps?["people"] as? Bool ?? (p == "drive"))
         }
         // drives + the home folder + external volumes (upload menu). Badges are never drawn, so watching is cheap.
         // Watching "/Volumes" alone does not reach into the disks mounted there: each disk has to be listed itself.
         let disks = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [])
             .filter { $0.path.hasPrefix("/Volumes/") }
+        // Each mount's own folder must be listed: without it the menu is missing inside the mount. Finder then draws the
+        // drive's sidebar favourite from the app's CFBundleSymbolName (src-tauri/Info.plist), see docs/ui-design.md.
         let dirs = Set(drives.map { URL(fileURLWithPath: $0.dir) } + [URL(fileURLWithPath: Self.home), URL(fileURLWithPath: "/Volumes")] + disks)
-        if dirs != FIFinderSyncController.default().directoryURLs { FIFinderSyncController.default().directoryURLs = dirs }
+        let sig = signature(of: drives.map { $0.dir })
+        let c = FIFinderSyncController.default()
+        let same = dirs == c.directoryURLs
+        guard !same || sig != mountSignature || !assigned else { return }
+        let remounted = same && assigned
+        if remounted {
+            // same set but a new filesystem under a drive: drop the mounts first so Finder registers them anew
+            c.directoryURLs = dirs.filter { u in !drives.contains { $0.dir == u.path } }
+        }
+        c.directoryURLs = dirs
+        mountSignature = sig; assigned = true
+        let list = dirs.map { $0.absoluteString }.sorted().joined(separator: " ")
+        Self.log.notice("directoryURLs assigned: \(dirs.count, privacy: .public) urls, reason \(reason, privacy: .public), remount \(remounted, privacy: .public), mounts [\(sig, privacy: .public)] urls [\(list, privacy: .public)]")
     }
 
-    /// The drive a path is in (the longest matching folder wins).
+    /// The mount a path is in (the longest matching folder wins).
     func mount(of path: String) -> Drive? {
-        drives.filter { path == $0.dir || path.hasPrefix($0.dir + "/") }.max { $0.dir.count < $1.dir.count }
+        // tolerate a trailing slash on either side (the mount's own top folder may arrive as ".../Name/")
+        func norm(_ s: String) -> String { s.count > 1 && s.hasSuffix("/") ? String(s.dropLast()) : s }
+        let path = norm(path)
+        return drives.filter { let d = norm($0.dir); return path == d || path.hasPrefix(d + "/") }.max { $0.dir.count < $1.dir.count }
     }
     func inMount(_ path: String) -> Bool { mount(of: path) != nil }
     /// Tiny file, so it is read on every menu open and is always current.
@@ -67,7 +110,7 @@ class FinderSync: FIFinderSync {
     struct UploadPick { let folder: URL; let items: [String] }
     var uploadPick: UploadPick?
     // Finder rebuilds our menu items on its side and keeps only title, image and tag: representedObject is lost
-    // (2026-12-13: every drive action did nothing). So an item carries a tag, and these lists say what the tag means.
+    // (2026-12-13: every mount action did nothing). So an item carries a tag, and these lists say what the tag means.
     var menuActions: [String] = []
     var menuTemplates: [String] = []
     func uploadSource(_ kind: FIMenuKind) -> UploadPick? {
@@ -85,9 +128,18 @@ class FinderSync: FIFinderSync {
         let menu = NSMenu(title: "")
         guard menuKind == .contextualMenuForItems || menuKind == .contextualMenuForContainer || menuKind == .contextualMenuForSidebar else { return menu }
         let c = FIFinderSyncController.default()
-        // items: the clicked/selected item. Empty space or sidebar: the folder itself (never an old selection).
-        let probe = menuKind == .contextualMenuForItems ? (c.selectedItemURLs()?.first ?? c.targetedURL()) : c.targetedURL()
+        // items: the clicked/selected item. Sidebar: the clicked sidebar entry, which Finder reports as the selection
+        // (targetedURL is the folder open in the window, often another place). Empty space: the folder itself (never an
+        // old selection).
+        let probe: URL?
+        switch menuKind {
+        case .contextualMenuForItems: probe = c.selectedItemURLs()?.first ?? c.targetedURL()
+        case .contextualMenuForSidebar: probe = c.selectedItemURLs()?.first
+        default: probe = c.targetedURL()
+        }
         menuTarget = probe
+        let sel = (c.selectedItemURLs() ?? []).prefix(3).map { $0.path }.joined(separator: " | ")
+        Self.log.notice("menu kind \(menuKind.rawValue, privacy: .public) target \(c.targetedURL()?.path ?? "nil", privacy: .public) selected [\(sel, privacy: .public)] probe \(probe?.path ?? "nil", privacy: .public) drive \(probe.flatMap { self.mount(of: $0.path) }?.dir ?? "none", privacy: .public)")
         if let p = probe?.path, let d = mount(of: p) { return driveMenu(d) }
         guard menuKind != .contextualMenuForSidebar else { return menu }
         // local folder: upload templates
@@ -134,14 +186,14 @@ class FinderSync: FIFinderSync {
         return URL(string: "jmount://" + action + "?" + q)
     }
 
-    /// Items follow what the drive can do; the action travels as a tag into menuActions. Separators only between items that show.
+    /// Items follow what the mount can do; the action travels as a tag into menuActions. Separators only between items that show.
     func driveMenu(_ d: Drive) -> NSMenu {
         let g = d.provider == "drive"
         let groups: [[(String, String)]] = [
             [d.people ? ("Share with People…", "share") : nil,
              d.link ? (g ? "Copy Google Drive Link" : "Copy Link", "copylink") : nil,
              d.link ? (g ? "Open in Google Drive (Browser)" : "Open Link in Browser", "web") : nil].compactMap { $0 },
-            [("Create Shortcut on Desktop", "shortcut"), ("Copy Folder Path in Drive", "copypath")],
+            [("Create Shortcut on Desktop", "shortcut"), ("Copy Path in \(d.name)", "copypath")],
             [(g ? "Reload from Google Drive" : "Reload", "refresh")]].filter { !$0.isEmpty }
         let sub = NSMenu(title: "J-MOUNT")
         menuActions = []

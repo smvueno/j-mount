@@ -4,7 +4,7 @@
 // frames at device scale factor 2; ffmpeg makes the mp4 (web), the gif (README) and the poster png.
 //   node app/j-mount/dev/promo/record.mjs              all scenes
 //   node app/j-mount/dev/promo/record.mjs hero ai-chat only these
-// Needs: Google Chrome, ffmpeg, node 22+. Nothing is installed; work files go to the temp folder.
+// Needs: Google Chrome, ffmpeg, cwebp (brew webp), node 22+. Nothing is installed; work files go to the temp folder.
 import {spawn, execFileSync} from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import {fileURLToPath} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)), REPO=path.resolve(HERE,'../../../..');
@@ -43,7 +43,9 @@ try{
     const mp4=path.join(WEB,name+'.mp4');
     ff('-framerate',String(fps),'-i',path.join(fd,'%04d.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos,format=yuv420p`,'-c:v','libx264','-preset','slower','-crf',String(M.crf||22),'-tune','animation','-movflags','+faststart','-an',mp4);
     // poster: the meaningful frame, same size as the video
-    const pf=Math.round((M.poster??M.dur/2)*fps/1000); ff('-i',path.join(fd,String(pf).padStart(4,'0')+'.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos`,'-frames:v','1',path.join(WEB,name+'.webp'));
+    // (ffmpeg builds without libwebp exist: scale to png with ffmpeg, encode with cwebp, from Homebrew's webp)
+    const pf=Math.round((M.poster??M.dur/2)*fps/1000), pp=path.join(fd,'poster.png'); ff('-i',path.join(fd,String(pf).padStart(4,'0')+'.png'),'-vf',`scale=${mw}:${mh}:flags=lanczos`,'-frames:v','1',pp);
+    execFileSync('cwebp',['-quiet','-q','75',pp,'-o',path.join(WEB,name+'.webp')]);
     // gif: 12 fps, README width; shrink until it is under 3 MB
     const gif=path.join(DOCS,name+'.gif'); let gw=M.gif||800, gfps=12, cols=256;
     for(let tries=0;tries<6;tries++){

@@ -29,8 +29,29 @@ if [ "${2:-}" = stop ]; then
   if [ -n "$old" ] && is_rclone_for "$old" "$dir"; then exit 1; fi
   rm -f "$RUN_DIR/$m.pid" "$RUN_DIR/$m.stop"; chmod 555 "$dir" 2>/dev/null; say "stopped"; exit 0
 fi
-rm -f "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock"
+rm -f "$RUN_DIR/$m.stop" "$RUN_DIR/$m.lanblock" "$RUN_DIR/$m.ejected"   # started = wanted on (also after an eject)
+# EJECT = SWITCH OFF (user decision 2026-12-16). A drive that disappears while rclone runs was unmounted from outside
+# (Finder's Eject, `umount`, macOS's "disconnect" button). Before, the supervisor took that for an accident and mounted
+# it again, so the drive popped back. Now it is switched off like the off switch: rclone is ended gently (files waiting
+# to upload stay safe in the cache), run/<id>.ejected tells J-MOUNT it is off and must not be connected again (also not
+# after a J-MOUNT restart) until the user switches it on. Our own unmounts (stop, frozen-drive reconnect) are not ejects.
+# At logout, shutdown or restart macOS may unmount the drives before this supervisor is ended: that is no eject. So the
+# mark holds the boot time (J-MOUNT ignores and removes a mark from an earlier boot), and a supervisor being ended
+# (TERM, HUP, INT) never writes it: the traps end it at once, as before.
+ending=0
+trap 'ending=1; exit 143' TERM
+trap 'ending=1; exit 129' HUP
+trap 'ending=1; exit 130' INT
+eject_off() {
+  if [ "$ending" = 1 ]; then disconnect "$1"; return; fi
+  say "the drive was ejected from outside (Finder, umount) — switching it off; files waiting to upload stay safe in the cache"
+  boot_time > "$RUN_DIR/$m.ejected"
+  disconnect "$1"
+}
 export JM_DELETED_LOG="$RUN_DIR/$m.deleted"   # our rclone notes deletions there, J-MOUNT reads them into its history
+# Our rclone mounts as "J-MOUNT:/<drive name>" instead of "localhost:/" (docs/rclone-build.md): Finder shows one server
+# "J-MOUNT" under Locations with the drives in it, and every drive has its own identity, so favourites never mix drives up.
+export JM_NFS_MNTFROM="J-MOUNT:/${dir##*/}"
 backoff=5
 lan_every="${JM_LAN_EVERY:-120}"; lan_retry="${JM_LAN_RETRY:-20}"   # seconds; the tests make them short
 probe="$RUN_DIR/$m.probe"
@@ -75,12 +96,16 @@ while true; do
     nfs) "$RCLONE" nfsmount "$REMOTE" "$dir" ${nfs_opts[@]+"${nfs_opts[@]}"} "${VFS_ARGS[@]}" ${EXTRA_FLAGS:-} --volname "${VOLNAME:-GDrive-$m}" & ;;
     *) "$RCLONE" mount    "$REMOTE" "$dir" "${VFS_ARGS[@]}" ${EXTRA_FLAGS:-} --volname "${VOLNAME:-GDrive-$m}" & ;;
   esac
-  pid=$!; echo "$pid" > "$RUN_DIR/$m.pid"; started=$(date +%s)
+  pid=$!; echo "$pid" > "$RUN_DIR/$m.pid"; started=$(date +%s); self_unmount=0
   for _ in $(seq 1 60); do is_mounted && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  mounted_once=0; is_mounted && mounted_once=1
   # rclone numbers items 1, 2, 3… as it meets them, but macOS keeps the low numbers for itself (2 = "top of the disk").
   # A folder or file with such a number makes apps save into the wrong place (Photoshop Export: "Could not write the
-  # file", empty files). Reading the top folder afresh 16 times uses those numbers up. Nothing is written to the drive.
-  if is_mounted && [ "$mt" = nfs ]; then
+  # file", empty files). Our rclone from -jm4 on never hands them out (docs/rclone-build.md). For an older one, reading
+  # the top folder afresh 16 times uses them up; that made the first minute slow and could fail copies ("Input/output
+  # error", 2026-12-16), so it is skipped whenever the rclone has the fix. Nothing is written to the drive either way.
+  jmv="$("$RCLONE" version 2>/dev/null | head -1 | sed -n 's/.*-jm\([0-9][0-9]*\).*/\1/p')"
+  if is_mounted && [ "$mt" = nfs ] && [ "${jmv:-0}" -lt 4 ]; then
     for _ in $(seq 1 16); do
       if [ -f "$RUN_DIR/$m.stop" ] || [ $(( $(date +%s) - started )) -gt 60 ]; then break; fi
       for call in vfs/forget vfs/refresh; do
@@ -102,7 +127,13 @@ while true; do
       disconnect "$pid"; break 2
     fi
     # FUSE-T bug (macos-fuse-t/fuse-t#123): the volume can unmount while rclone keeps running → restart it
-    if ! is_mounted; then say "mount vanished while rclone alive — restarting rclone"; kill "$pid" 2>/dev/null; break; fi
+    if ! is_mounted; then
+      if [ "$mt" = nfs ] && [ "$mounted_once" = 1 ]; then   # it was up, now it is gone: ejected
+        [ -n "$alive_pid" ] && { kill "$alive_pid" 2>/dev/null; wait "$alive_pid" 2>/dev/null; }
+        eject_off "$pid"; break 2
+      fi
+      say "mount vanished while rclone alive — restarting rclone"; kill "$pid" 2>/dev/null; break
+    fi
     # Local-network block (see env.sh): look every 2 min, and at once after the Mac slept. Two blocked looks 20 s apart.
     # Cause: macOS ties the permission to the J-MOUNT copy that started rclone; an install drops the old copy's, and this
     # supervisor outlives installs. Restarting rclone here cannot help (it stays the old copy's), so only report it in
@@ -146,7 +177,7 @@ while true; do
           [ "$frozen_told" = 1 ] || say "drive does not answer — files wait to upload, so not reconnecting"; frozen_told=1
         elif tlimit 30 "$RCLONE" lsf --max-depth 1 --contimeout 10s "$REMOTE" >/dev/null 2>&1; then
           say "drive stopped answering although the server answers — reconnecting it"
-          disconnect "$pid"; break
+          self_unmount=1; disconnect "$pid"; break
         else
           [ "$frozen_told" = 1 ] || say "drive does not answer and the server cannot be reached (outage?) — waiting"; frozen_told=1
         fi
@@ -157,6 +188,10 @@ while true; do
   [ -n "${alive_pid:-}" ] && { kill "$alive_pid" 2>/dev/null; wait "$alive_pid" 2>/dev/null; }; rm -f "$alive"
   [ -n "${probe_pid:-}" ] && { kill "$probe_pid" 2>/dev/null; wait "$probe_pid" 2>/dev/null; }; rm -f "$probe" "$probe.tmp"
   if kill -0 "$pid" 2>/dev/null; then rc="left running"; else wait "$pid"; rc=$?; fi
+  # rclone ended by itself because the drive was unmounted from outside (it ends when macOS says "unmounted"): an eject
+  if [ "$mt" = nfs ] && [ "$mounted_once" = 1 ] && [ "$self_unmount" = 0 ] && [ ! -f "$RUN_DIR/$m.stop" ] && ! is_mounted; then
+    eject_off "$pid"; break
+  fi
   ran=$(( $(date +%s) - started ))
   say "rclone exited (rc=$rc after ${ran}s) — restarting in ${backoff}s"
   [ "$ran" -gt 300 ] && backoff=5 || backoff=$(( backoff < 60 ? backoff * 2 : 60 ))

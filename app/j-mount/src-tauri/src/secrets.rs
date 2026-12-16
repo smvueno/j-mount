@@ -287,7 +287,7 @@ pub(crate) mod tests {
 
     #[test] fn from_the_user() {
         let _g = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let a = Ask { field: "password".into(), purpose: "add the drive".into() };
+        let a = Ask { field: "password".into(), purpose: "add the mount".into() };
         // typed
         let t = std::thread::spawn(|| reply(Some("typed pw")));
         assert_eq!(ask_user(&a, Duration::from_secs(10)).unwrap(), "typed pw");
@@ -296,7 +296,7 @@ pub(crate) mod tests {
         // a reply to another (old) question does nothing; Cancel = denied
         let t = std::thread::spawn(|| {
             let (req, field, purpose) = wait_question(Duration::from_secs(10)).unwrap();
-            assert_eq!((field.as_str(), purpose.as_str()), ("password", "add the drive"));
+            assert_eq!((field.as_str(), purpose.as_str()), ("password", "add the mount"));
             assert!(answer("0000", Some("x".into())).is_err());
             answer(&req, None).unwrap();
             assert!(answer(&req, Some("late".into())).is_err(), "answered once only");

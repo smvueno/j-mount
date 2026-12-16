@@ -119,7 +119,7 @@ fn protect_with(check: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
 
 fn protect_run(check: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
     if state() != "off" { return Err("The sign-ins cannot be protected now.".into()); }
-    if load_all().iter().any(|m| supervisor_running(m["id"].as_str().unwrap_or(""))) { return Err("Disconnect your drives first.".into()); }
+    if load_all().iter().any(|m| supervisor_running(m["id"].as_str().unwrap_or(""))) { return Err("Disconnect your mounts first.".into()); }
     // an upload started from the app reads the sign-ins on its own
     if Command::new("pgrep").args(["-f", "rclone (copy|move) "]).stdout(Stdio::null()).status().map(|s| s.success()).unwrap_or(false) { return Err("An upload is running. Let it finish, then try again.".into()); }
     let (conf, copy) = (rconf(), rconf().with_file_name("rclone.conf.before-safe"));
@@ -149,7 +149,7 @@ fn protect_run(check: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
 #[tauri::command]
 pub fn safe_status() -> Value { json!({"state": state()}) }
 
-/// The button: refuse while files wait to upload; disconnect the connected drives, protect, connect them again (also when it failed).
+/// The button: refuse while files wait to upload; disconnect the connected mounts, protect, connect them again (also when it failed).
 #[tauri::command]
 pub async fn safe_protect() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -200,11 +200,11 @@ mod tests {
         assert_eq!(protect().unwrap_err(), "Protecting is already running.");
         BUSY.store(false, Ordering::SeqCst);
     }
-    /// Removes the test's Keychain item and disconnects its drive on every way out, a panic included.
+    /// Removes the test's Keychain item and disconnects its mount on every way out, a panic included.
     struct Cleanup(&'static str);
     impl Drop for Cleanup { fn drop(&mut self) { let _ = toggle_mount(self.0.into(), false); forget_key(); } }
     fn run<F: std::future::Future>(f: F) -> F::Output { tauri::async_runtime::block_on(f) }
-    /// The whole flow in a throwaway home: a webdav sign-in (password marker) and a drive on a local folder. Only the Keychain item
+    /// The whole flow in a throwaway home: a webdav sign-in (password marker) and a mount on a local folder. Only the Keychain item
     /// `jm-test-<pid>` is added to and deleted from the user's existing login Keychain. Needs a rclone with the password command (JM_RCLONE).
     /// Run: JM_RCLONE=<path to rclone> cargo test e2e_safe -- --ignored --nocapture   (one e2e test at a time: they set HOME)
     #[test] #[ignore] fn e2e_safe() {
@@ -223,10 +223,10 @@ mod tests {
             "settings": {"minFreeGB": 1, "connectAtLogin": false, "extraFlags": flags}}])).unwrap();
         let wait = |what: &str, f: &dyn Fn() -> bool| { for _ in 0..90 { if f() { return; } std::thread::sleep(Duration::from_secs(1)); } panic!("timed out: {what}"); };
         let arrives = |name: &str, body: &[u8]| std::fs::read(remote.join(name)).map(|b| b == body).unwrap_or(false);
-        conf("--vfs-write-back 1h"); // files stay un-uploaded until the drive disconnects, so there is a dirty file to refuse on
+        conf("--vfs-write-back 1h"); // files stay un-uploaded until the mount disconnects, so there is a dirty file to refuse on
         crate::conn::create_remote("jm-web1", "webdav", &json!({"url": "http://127.0.0.1:9", "vendor": "other", "user": "bob", "pass": "marker-5512"})).unwrap();
         crate::conn::create_remote("jm-al", "alias", &json!({"remote": remote.to_string_lossy()})).unwrap();
-        assert_eq!(state(), "off", "a drive exists, so nothing is protected by itself");
+        assert_eq!(state(), "off", "a mount exists, so nothing is protected by itself");
         let plain = std::fs::read(rconf()).unwrap();
         let before = rclone_cmd(&["listremotes"]).unwrap();
         assert!(before.contains("jm-web1:") && before.contains("jm-al:"));
@@ -238,7 +238,7 @@ mod tests {
         let e = run(safe_protect()).unwrap_err(); println!("refused: {e}");
         assert_eq!(e, "Some files are still uploading. Let them finish, then try again.");
         assert_eq!(std::fs::read(rconf()).unwrap(), plain); assert_eq!(state(), "off");
-        assert!(crate::supervisor_running(id), "a refused protect leaves the drive connected");
+        assert!(crate::supervisor_running(id), "a refused protect leaves the mount connected");
         disconnect_wait(id.into()).unwrap(); wait("unmount", &|| !crate::is_mounted(&mdir));
 
         // 2) a failure after the key is stored and the file encrypted: the old file is back byte for byte, the key is gone
@@ -246,7 +246,7 @@ mod tests {
         assert_eq!(std::fs::read(rconf()).unwrap(), plain, "old file back, byte for byte");
         assert!(!is_encrypted() && !has_key() && !rconf().with_file_name("rclone.conf.before-safe").exists());
 
-        // 3) the flow: connected drive, nothing waiting (it uploads when the drive connects again)
+        // 3) the flow: connected mount, nothing waiting (it uploads when the mount connects again)
         conf(""); toggle_mount(id.into(), true).unwrap(); wait("mount 2", &|| crate::is_mounted(&mdir));
         wait("waiting file uploaded", &|| arrives("waiting.txt", b"waiting") && crate::cache_meta(&data_dir().join(format!("cache/{id}"))).0 == 0);
         run(safe_protect()).expect("protect");
@@ -269,7 +269,7 @@ mod tests {
         let stored = std::fs::read_to_string(rconf()).unwrap();
         assert!(stored.starts_with(HEADER) && !stored.contains("marker-5512") && rclone_cmd(&["listremotes"]).unwrap().contains("jm-web2:"));
 
-        // 5) the Keychain entry gone: locked, rclone fails at once, a drive does not start, nothing hangs
+        // 5) the Keychain entry gone: locked, rclone fails at once, a mount does not start, nothing hangs
         disconnect_wait(id.into()).unwrap(); wait("unmount 2", &|| !crate::is_mounted(&mdir));
         forget_key();
         assert_eq!(state(), "locked");

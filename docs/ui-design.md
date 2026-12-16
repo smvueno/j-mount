@@ -46,10 +46,10 @@ Failure even if it works: more visible chrome than today, or any change to how m
 ## Words
 | Thing | Word |
 |---|---|
-| A Google Drive location shown in Finder | drive ("Add drive", "Drive settings", "Remove drive") |
+| What J-MOUNT connects and shows in Finder (Google Drive, SFTP, FTP, WebDAV, Windows share) | **mount** ("Add mount", "Mount settings", "Remove mount", "No mounts yet"). Changed 2026-12-16 (user): "drive" read as Google Drive. Google-only things say "Google Drive" ("Copy Google Drive Link", "Reload from Google Drive"), server things say "server". Never use "mount" as a verb in UI text. Code, config keys and the AI actions (`drive.*`) keep "drive". Finder menu: "Copy Path in <mount name>" |
 | Turning it on and off | connect / disconnect |
 | Files moving | activity ("Activity", "All activity"); past ones are "history" inside Activity |
-| Removed from a drive | "deleted" (history filter "Deleted", ✕; a folder is one row with its file count) |
+| Removed from a mount | "deleted" (history filter "Deleted", ✕; a folder is one row with its file count) |
 | Re-reading from Google | reload |
 | The `.inetloc` link | J-MOUNT shortcut. The Finder kind is always "Finder alias" |
 | Text read for a folder name at every upload | name part ("Session name", "Capture date") |
@@ -67,34 +67,42 @@ Buttons are a verb and an object in sentence case. Window titles are the plain n
 - Settings apply as they are changed; no Save button. A note says when a change applies on the next connect.
 
 ## Panel
-Three parts: header, drive list, activity. Width and the limits below are constants at the top of `ui/index.html`.
+Three parts: header, mount list, activity. Width and the limits below are constants at the top of `ui/index.html`.
 The panel is as tall as its content up to a maximum and never stretches for a menu or a question: those float over it
 and may hang out below (the see-through window behind it grows, the panel does not).
-- Header: cloud icon + MOUNT, "+" (add drive), "…" (Settings, Activity, Quit).
-- Drive row: status dot (green connected, orange waiting, red problem, grey off), name, switch. A small second line
+- Header: cloud icon + MOUNT, "+" (add mount), "…" (Settings, Activity, Quit).
+- Mount row: status dot (green connected, orange waiting, red problem, grey off), name, switch. A small second line
   appears only when there is something to say: a problem, waiting, or a cache ("3.2 GB cached · frees in 1 h 40 min").
-  Clicking the name opens the drive in Finder. A "…" appears on hover with everything else for that drive.
-- The switch keeps the position the user clicked until the drive really is there (2026-12-16): the dot pulses orange with
+  Clicking the name opens the mount in Finder. A "…" appears on hover with everything else for that mount.
+- Compatibility mode (2026-12-16): a mount connected without its own name in Finder (rclone's named mount failed, or an
+  older J-MOUNT connected it) shows "Compatibility mode" in red on its second line (tooltip and one notification per
+  connect: "<Mount> connected in compatibility mode. Finder favourites may not work right. Switch it off and on to try
+  again."). The line stays one line at the panel's width, so no cache size is added to it.
+- The switch keeps the position the user clicked until the mount really is there (2026-12-16): the dot pulses orange with
   "Connecting…" or "Disconnecting…" meanwhile, and it never jumps back while a disconnect takes its seconds.
-- Order: the user's own (user 2026-12-14). A drive never moves because of what it is doing (connecting, a problem, off);
+- Order: the user's own (user 2026-12-14). A mount never moves because of what it is doing (connecting, a problem, off);
   the dot and the second line show that. Drag a row up or down to move it; the order is kept in mounts.json, so the
-  Finder menu and the other windows follow it. A drag never counts as a click. With many drives the ones that are off
+  Finder menu and the other windows follow it. A drag never counts as a click. With many mounts the ones that are off
   fold into one line that opens in place; which ones fold is decided when the panel opens, so a switch does not move a
-  row either. With very many a search field appears and also finds drives that are off. No pagination. The list scrolls.
+  row either. With very many a search field appears and also finds mounts that are off. No pagination. The list scrolls.
 - Activity is always at the bottom. One status row: "Up to date" or "Uploading N files · time left" on the left, "All
   activity" on the right. Under it the moving files, newest on top, growing to a few rows and then scrolling, and
   shrinking as files leave. A finished file stays at 100% for a few seconds, then fades out, also one that was done
   before it was ever seen moving.
+- Mounts in Finder's sidebar (2026-12-16): a mount favourite shows the network-drive symbol
+  (`externaldrive.connected.to.line.below`), like any server mount. Finder takes it from the app's Info.plist
+  (`CFBundleSymbolName`, src-tauri/Info.plist) because the Finder extension watches the mount; without it the favourite
+  showed a blank document. Not the J-MOUNT logo: a mount should look like a mount.
 
 ## Menus
 A menu closes on a choice, a click elsewhere, Escape, or a second press of the button that opened it. Pressing another
 menu button switches to that menu.
 
 ## Cache
-- Shown only when a drive has one: size in the panel row and in Drive settings; the timer ("frees in") is when the
-  last cached file would be removed if nothing is touched, shown only while the drive is connected and nothing waits
+- Shown only when a mount has one: size in the panel row and in Mount settings; the timer ("frees in") is when the
+  last cached file would be removed if nothing is touched, shown only while the mount is connected and nothing waits
   to upload.
-- "Clear cache…" (drive menu, Drive settings) asks one question, disconnects the drive, deletes the copies on the Mac,
+- "Clear cache…" (mount menu, Mount settings) asks one question, disconnects the mount, deletes the copies on the Mac,
   reconnects. It refuses while any file has not reached Google Drive. This must stay true for any future change.
 
 ## Buttons and closing
@@ -105,10 +113,10 @@ menu button switches to that menu.
 - A window that does a job has stages, and each stage shows only its own controls (Upload: choose, running, done).
 
 ## Other screens
-- Drive settings: grouped rows like System Settings, switches, the cache row, a "More" group (Upload templates,
-  Remove drive).
-- Remove drive: safety checks gate the button, then one question. No typing.
-- Add drive: name, sign in, choose drive and folder. Template editor: J-MOUNT shortcut only.
+- Mount settings: grouped rows like System Settings, switches, the cache row, a "More" group (Upload templates,
+  Remove mount).
+- Remove mount: safety checks gate the button, then one question. No typing.
+- Add mount: name, sign in, choose a Google Drive and folder. Template editor: J-MOUNT shortcut only.
 - Upload: one line says what is being uploaded; pick a template (name, where it goes, what it does with existing
   files); Preview or Upload. While running: progress and Cancel upload only. When done: the result and Close (plus
   Upload again after a problem or a cancel).
@@ -121,8 +129,8 @@ menu button switches to that menu.
 ## Calls made by the agent (not discussed in detail)
 - Fit button instead of taking over the green window button (macOS gives no clean hook for it).
 - File sizes: one format everywhere (GB one decimal, MB one decimal below 10, KB and B whole).
-- Numbers the user did not give (when off drives fold, how long a finished file stays) are the agent's; the user's
-  own numbers are the search threshold (more than 25 drives) and room for about six files in the activity list.
+- Numbers the user did not give (when off mounts fold, how long a finished file stays) are the agent's; the user's
+  own numbers are the search threshold (more than 25 mounts) and room for about six files in the activity list.
 
 ## How this page is kept
 It describes what exists and what was agreed, not the steps that led there (those are in the git history). When the

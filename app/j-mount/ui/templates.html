@@ -58,7 +58,7 @@ const isDate=id=>/^(shot|made)/.test(id), fieldOf=id=>isDate(id)?id.slice(0,4):i
 const isF=x=>!!x.part&&x.part in FILEP, splits=x=>isF(x)&&!x.first, ownPart=id=>data.parts.find(p=>p.id===id);
 const partName=id=>BUILTIN[id]||FILEP[id]||(ownPart(id)||{}).name||"Missing name part";
 const itemName=x=>!x.part?x.text:splits(x)?"Each "+FILEP[x.part].toLowerCase():partName(x.part);
-const levelText=l=>l.map(itemName).join(""), driveName=id=>(data.mounts.find(m=>m.id===id)||{}).name||"Missing drive";
+const levelText=l=>l.map(itemName).join(""), driveName=id=>(data.mounts.find(m=>m.id===id)||{}).name||"Missing mount";
 const where=t=>[driveName(t.mountId),...t.levels.map(levelText)].filter(Boolean).join(" / ")+(t.sort?`, then sorted by ${t.sort.rules.length} rule${t.sort.rules.length===1?"":"s"}`:"");
 const kindName=k=>k.replace(/^@/,""), kindHint=k=>(data.kinds.find(x=>"@"+x.name===k)||{}).hint||kindName(k);
 
@@ -126,7 +126,7 @@ function partMenu(ev,add,levels){const vals=(got&&got.values)||{}, it=id=>[partN
 function pEdit(){
   const t=cur, out=head(t.id?"Edit template":"New template"), name=textRow("Name",t.name,"Customer Photos",v=>t.name=v), nc=card(name);nc.style.marginTop="12px";
   const c=card(), line=(depth,...k)=>{const r=el("div","lv");r.style.paddingLeft=12+Math.max(0,depth-1)*19+"px";r.append(...k);c.append(r);return r}, elb=()=>el("span","elb"), tip=(b,x)=>{b.title=x;b.setAttribute("aria-label",x);return b};
-  line(0,ic("drive"),select("Drive",[...(data.mounts.some(m=>m.id===t.mountId)?[]:[[t.mountId,"Choose a drive"]]),...data.mounts.map(m=>[m.id,m.name])],t.mountId,v=>{t.mountId=v;draw()}));
+  line(0,ic("drive"),select("Mount",[...(data.mounts.some(m=>m.id===t.mountId)?[]:[[t.mountId,"Choose a mount"]]),...data.mounts.map(m=>[m.id,m.name])],t.mountId,v=>{t.mountId=v;draw()}));
   const pieces=(n,l)=>l.forEach((x,j)=>{
     if(x.part){const own=ownPart(x.part),f=isF(x),what=f&&FILEP[x.part].toLowerCase(),bad=!own&&!f&&!BUILTIN[x.part];
       n.append(btn(itemName(x),"chip"+(bad?" bad":""),e=>menu(e,[own&&["Edit name part…",()=>openPart(own,"edit")],f&&["Change…",()=>openFile({...x,done:y=>l[j]=y})],f&&[(x.first?"":"✓ ")+"A folder for each "+what,()=>{delete x.first;draw()}],f&&[(x.first?"✓ ":"")+"One folder, from the first file",()=>{x.first=true;draw()}],["Remove",()=>{l.splice(j,1);draw()}]].filter(Boolean))))}
@@ -148,7 +148,7 @@ function pEdit(){
       if(!u.levels.length)u.levels.push([]);pathLine(u.levels,end+1)});
     line(end,elb(),ic("split"),el("div","nm say","All other files")).classList.add("rule");
     const last=t.levels[t.levels.length-1];
-    if(t.sort.rest.length)pathLine(t.sort.rest,end+1);else line(end+1,elb(),ic("files"),el("div","say",last?`Stay in “${levelText(last)}”`:"Land at the top of the drive"),gap(),btn("Add folder inside","lnk add",()=>{t.sort.rest.push([]);draw()}));
+    if(t.sort.rest.length)pathLine(t.sort.rest,end+1);else line(end+1,elb(),ic("files"),el("div","say",last?`Stay in “${levelText(last)}”`:"Land at the top of the mount"),gap(),btn("Add folder inside","lnk add",()=>{t.sort.rest.push([]);draw()}));
     const ft=el("div","f");ft.append(el("small",null,"The first rule that fits decides."),gap(),btn("Stop sorting","lnk add",()=>{t.sort=null;draw()}),btn("Add rule","lnk add",()=>{t.sort.rules.push({match:[],levels:[[]]});draw()}));c.append(ft)}
   const rb=el("div","f col");rb.id="result";
   const rc=card(row("Try it with",select("Try it with",[["","An example"],...[...new Set([...tries,tryPath])].filter(Boolean).map(p=>[p,tail(p)]),["+","Choose a folder…"]],tryPath,v=>{if(v==="+")return chooseTry();tryPath=v;draw()})),rb);
@@ -164,10 +164,10 @@ function pEdit(){
     return [chips("exclude","Leave out","These are never uploaded",true),chips("include","Only take","Pick none to take everything else")]});
   const CF={skip:"Leave them alone",newer:"Update if mine is newer",overwrite:"Replace if changed"}, move=t.transferMode==="move";
   fold("after","Uploading",(move?"Deletes files from this Mac after upload":"Keeps the files on this Mac")+". Files already there: "+CF[t.conflictMode].toLowerCase(),move,()=>{
-    const cs=select("Files already on the drive",Object.entries(CF),t.conflictMode,v=>{t.conflictMode=v;draw()});if(move)[...cs.options].find(x=>x.value==="newer").disabled=true;
-    return [row("Files already on the drive",cs),row("Files on this Mac",select("Files on this Mac",[["copy","Keep them"],["move","Delete after upload"]],t.transferMode,v=>{t.transferMode=v;if(v==="move"&&t.conflictMode==="newer")t.conflictMode="skip";draw()}),move?"Each file is deleted once it is safely on the drive":"")]});
+    const cs=select("Files already on the mount",Object.entries(CF),t.conflictMode,v=>{t.conflictMode=v;draw()});if(move)[...cs.options].find(x=>x.value==="newer").disabled=true;
+    return [row("Files already on the mount",cs),row("Files on this Mac",select("Files on this Mac",[["copy","Keep them"],["move","Delete after upload"]],t.transferMode,v=>{t.transferMode=v;if(v==="move"&&t.conflictMode==="newer")t.conflictMode="skip";draw()}),move?"Each file is deleted once it is safely on the mount":"")]});
   fold("short","J-MOUNT shortcut",{none:"None",inside:"Inside the folder you upload",beside:"Next to the folder you upload",desktop:"On the Desktop"}[t.shortcut],false,()=>{
-    const f=el("div","f col"),l=el("label",null,"Leave a shortcut on this Mac"),g=el("div","seg");l.append(el("small",null,t.sort||t.levels.some(l=>l.some(splits))?"It opens the last folder that all files share":"It opens the uploaded folder on the drive"));
+    const f=el("div","f col"),l=el("label",null,"Leave a shortcut on this Mac"),g=el("div","seg");l.append(el("small",null,t.sort||t.levels.some(l=>l.some(splits))?"It opens the last folder that all files share":"It opens the uploaded folder on the mount"));
     [["none","None"],["inside","Inside folder"],["beside","Next to folder"],["desktop","Desktop"]].forEach(([k,v])=>g.append(btn(v,t.shortcut===k?"on":"",()=>{t.shortcut=k;draw()})));f.append(l,g);if(t.shortcut!=="none"){const m=el("div","tree");m.id="mac";f.append(m)}return [f]});
   out.push(o);
   const k=[];if(t.id)k.push(btn("Delete template…","danger",async()=>{if(!await jmConfirm(`Delete the template “${t.name}”?\n\nNothing on ${svcThe(data.mounts.find(m=>m.id===t.mountId))} changes.`,{ok:"Delete",danger:true}))return;

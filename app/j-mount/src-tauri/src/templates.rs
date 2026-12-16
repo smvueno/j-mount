@@ -70,7 +70,7 @@ pub fn normalize(t: &Value) -> Value {
     if let Some(m) = t.as_object() { for (k, v) in m { o[k] = v.clone(); } }
     if t["levels"].is_null() {
         o["levels"] = pattern_levels(t);
-        // an alias hangs Finder when the drive is off, so those templates make a shortcut too
+        // an alias hangs Finder when the mount is off, so those templates make a shortcut too
         o["shortcut"] = json!(if t["createShortcut"] == true || t["createAlias"] == true { "beside" } else { "none" });
         // the same endings under one name; anything that is not exactly a group stays as it was typed
         let mut ex = list(&t["exclude"]);
@@ -287,7 +287,7 @@ pub fn describe(t: &Value, parts: &[Value], c: &Ctx) -> Result<Vec<String>, Stri
 fn list(v: &Value) -> Vec<String> {
     v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).flat_map(|s| s.split(['\n', ','])).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
 }
-/// J-MOUNT's own shortcuts point back at the drive; they never belong in an upload.
+/// J-MOUNT's own shortcuts point back at the mount; they never belong in an upload.
 const OWN_SHORTCUTS: [&str; 2] = ["- GDrive - *.inetloc", "- J-MOUNT - *.inetloc"];
 /// "@RAW" and the like as patterns.
 fn group(p: &str) -> Option<Vec<String>> {

@@ -1,12 +1,12 @@
 # AI access to J-MOUNT
 
 An AI program on your Mac can use J-MOUNT: Claude Code, a local model, or a script you write. It can set up
-and change drives, share, make links and shortcuts, and read the status and history. It works through the same
+and change mounts, share, make links and shortcuts, and read the status and history. It works through the same
 functions as the J-MOUNT windows, so the same safety rules apply to the AI.
 
 - **Local only.** There is no network port. The AI reaches J-MOUNT through a socket file that only your user can use.
 - **Off by default.** A new install and an update start with AI access off. Nothing can reach J-MOUNT until you turn it on.
-- **Files are not part of it.** The AI reads and writes files in `~/Mounts/<drive>` like any other program.
+- **Files are not part of it.** The AI reads and writes files in `~/Mounts/<mount>` like any other program.
 
 ## Turning it on
 
@@ -30,7 +30,7 @@ claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/j
 
 An AI program sees only three tools, so J-MOUNT adds little to its tool list:
 
-- `jmount_status`: the overview (drives, uploads, waiting files, errors, the AI level). The AI starts here.
+- `jmount_status`: the overview (mounts, uploads, waiting files, errors, the AI level). The AI starts here.
 - `jmount_help`: the actions, one line each, grouped; or one action's details and inputs.
 - `jmount_do`: runs one action, `{action, args}`. Slow actions return a job; the AI checks it with `job.wait`.
 
@@ -44,7 +44,7 @@ echo '{}' | /Applications/J-MOUNT.app/Contents/MacOS/jmount call status
 - `jmount` exits with 0 when the answer is ok, and 1 otherwise.
 - Arguments only come through standard input, never on the command line, so a password does not show in the
   list of running programs.
-- If J-MOUNT is closed, `jmount` starts it and waits up to 20 seconds. Drives stay connected without the
+- If J-MOUNT is closed, `jmount` starts it and waits up to 20 seconds. Mounts stay connected without the
   window. Only the actions need J-MOUNT to be open.
 - `JMOUNT_CLIENT` sets the name the log shows for the caller (default `cli`, or `mcp` for the MCP mode).
 
@@ -60,21 +60,21 @@ In **Ask**, it also asks for the rows marked "asks at Ask".
 | What the AI wants to do | Trusted | Ask |
 |---|---|---|
 | Read status, lists, history, settings | runs | runs |
-| Connect, disconnect, reload, test, rename, reorder drives; change harmless settings | runs | runs |
-| Remove a drive, empty its cache, start an upload | runs | asks |
-| Add a drive (server or Google) | runs | asks |
+| Connect, disconnect, reload, test, rename, reorder mounts; change harmless settings | runs | runs |
+| Remove a mount, empty its cache, start an upload | runs | asks |
+| Add a mount (server or Google) | runs | asks |
 | Delete a template, clear the history | runs (copy kept 30 days) | asks (copy kept 30 days) |
 | Take access away from a person | runs | runs |
 | Give access to a person on your approved list (viewer, commenter, editor) | runs | asks |
 | Give access to anyone else, or an editor role to anyone not approved | asks | asks |
-| Make a view-only "anyone with the link" on a Google drive | runs, up to the daily limit (default 20, the user sets 0 to 1000), then asks | asks |
+| Make a view-only "anyone with the link" on a Google Drive | runs, up to the daily limit (default 20, the user sets 0 to 1000), then asks | asks |
 | Make a public link on another kind of server, or "anyone can edit" | asks | asks |
-| Point a drive somewhere else (server, user, folder, key file), or give it a new password or key | asks | asks |
+| Point a mount somewhere else (server, user, folder, key file), or give it a new password or key | asks | asks |
 | Replace the Google sign-in key that is already set | asks | asks |
 | Turn AI access off | runs | runs |
 
 - **Approved people** are the email addresses you list in App settings. Sharing with them needs no question in Trusted.
-- **View-only links** are on by default in Trusted ("AI may make view-only links"). J-MOUNT counts them per day; the limit is the app setting aiLinksPerDay, changed only by the user (the door refuses it). The read action logs.read gives the AI the end of a drive log (secrets scrubbed).
+- **View-only links** are on by default in Trusted ("AI may make view-only links"). J-MOUNT counts them per day; the limit is the app setting aiLinksPerDay, changed only by the user (the door refuses it). The read action logs.read gives the AI the end of a mount log (secrets scrubbed).
 - Every AI action that changes something gives a notification, unless you have turned notifications off.
 
 ### When you are away from the Mac
@@ -102,9 +102,9 @@ Passwords are never written to answers, error texts or the log. The log shows `[
 - Change the Keychain protection (App settings → Sign-ins).
 - Quit or uninstall J-MOUNT, run "Fix permissions", or open arbitrary files, folders or web addresses.
 - Run rclone commands or flags, or change internal settings: the cache folder, the remote name, the root folder,
-  the drive type, what a drive can do, or a drive's id.
-- Make a second drive for a place that already has one, or remove a drive while files wait to upload.
-- Delete, purge, remove duplicates or sync anything on a drive.
+  the mount type, what a mount can do, or a mount's id.
+- Make a second mount for a place that already has one, or remove a mount while files wait to upload.
+- Delete, purge, remove duplicates or sync anything on a mount.
 - Raise its own level.
 
 ## Audit log and safety copies
@@ -130,43 +130,43 @@ are listed by `jmount list` and `jmount_help`.
 
 **Reading** (never changes anything)
 
-- `status`: drives, uploads and waiting files, errors, cache, the AI level, Keychain state
-- `drive.list`, `drive.get`: drives with type, what they can do, folder and settings (never sign-in data)
-- `drive.connection`: server details of a server drive, and whether a password is kept (never the password)
-- `drive.remove.check`: what would block removing a drive
+- `status`: mounts, uploads and waiting files, errors, cache, the AI level, Keychain state
+- `drive.list`, `drive.get`: mounts with type, what they can do, folder and settings (never sign-in data)
+- `drive.connection`: server details of a server mount, and whether a password is kept (never the password)
+- `drive.remove.check`: what would block removing a mount
 - `setup.status`: what is still missing on this Mac
 - `job.wait`: wait up to 50 seconds for a question or a sign-in to finish
 - `actions.list`: every action with its inputs and level
 - `key.google.status`: whether a Google sign-in key is set (never the key)
 - `settings.get`: the settings the AI may read
 - `template.list`, `template.try`, `upload.plan`: templates, a preview of where files would go, a dry run of an upload
-- `share.info`: who can see an item on a Google drive
+- `share.info`: who can see an item on a Google Drive
 - `history.list`: finished transfers and deletions
-- `google.drives`, `google.folders`: after a Google sign-in, the drives and folders of the account
+- `google.drives`, `google.folders`: after a Google sign-in, the Google Drives (My Drive and shared drives) and folders of the account
 
-**Drives**
+**Mounts**
 
 - `drive.test`: try a server connection without adding it
-- `drive.add`: add a server drive (asks in Ask)
-- `drive.add_google`: add a Google drive after sign-in (asks in Ask)
+- `drive.add`: add a server mount (asks in Ask)
+- `drive.add_google`: add a Google Drive after sign-in (asks in Ask)
 - `drive.connect`, `drive.disconnect`: connect; disconnect cleanly and wait until it is off
-- `drive.reload`: re-read a connected drive from the cloud
-- `drive.rename`: rename a drive
+- `drive.reload`: re-read a connected mount from the cloud
+- `drive.rename`: rename a mount
 - `drive.settings.set`: change cache size and hours, minimum free space, read-only, connect at login, VPN only
-- `drive.order`: put the drives in a given order
+- `drive.order`: put the mounts in a given order
 - `drive.change`: change a server connection (asks when the place or a password changes)
-- `drive.clear_cache`: empty a drive's cache, refused while files wait to upload (asks in Ask)
-- `drive.remove`: remove a drive from J-MOUNT; never touches the cloud (asks in Ask)
+- `drive.clear_cache`: empty a mount's cache, refused while files wait to upload (asks in Ask)
+- `drive.remove`: remove a mount from J-MOUNT; never touches the cloud (asks in Ask)
 
 **Sign-ins and keys**
 
 - `key.google.set`: set the Google sign-in key (asks when it replaces one)
 - `signin.google.start`: open the browser for your Google sign-in; you choose the account
-- `signin.cancel`: cancel a sign-in that waits, or drop a finished one no drive uses
+- `signin.cancel`: cancel a sign-in that waits, or drop a finished one no mount uses
 
 **Settings**
 
-- `settings.set`: change notifications, VPN-only, the junk-file blocker, keeping drives on quit, the bandwidth
+- `settings.set`: change notifications, VPN-only, the junk-file blocker, keeping mounts on quit, the bandwidth
   limit, or set the AI level to Off (never up)
 
 **Templates and uploads**
@@ -178,8 +178,8 @@ are listed by `jmount list` and `jmount_help`.
 
 **Sharing, links and shortcuts**
 
-- `share.change`: give, change or take away access on a Google drive, under the rules above
-- `link.get`: a link to an item. On a Google drive it is the item's own link and never asks. On other servers it
+- `share.change`: give, change or take away access on a Google Drive, under the rules above
+- `link.get`: a link to an item. On a Google Drive it is the item's own link and never asks. On other servers it
   makes a public link and asks
 - `shortcut.create`: make a J-MOUNT shortcut for an item on the Desktop
 

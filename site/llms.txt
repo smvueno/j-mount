@@ -1,6 +1,6 @@
 # J-MOUNT
 
-> J-MOUNT is a free, light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder as normal folders. It is built on rclone, uses the NFS client already in macOS (no kernel extension, no macFUSE, no FUSE-T), and has a built-in local MCP server so AI agents such as Claude Code can add drives, upload, share and read logs, with the user approving risky actions. By Jens Madsen. Version 0.1.5, Apple Silicon, tested on macOS 15. Not notarized.
+> J-MOUNT is a free, light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder as normal folders. It is built on rclone, uses the NFS client already in macOS (no kernel extension, no macFUSE, no FUSE-T), and has a built-in local MCP server so AI agents such as Claude Code can add mounts, upload, share and read logs, with the user approving risky actions. By Jens Madsen. Version 0.1.8, Apple Silicon, tested on macOS 15. Not notarized.
 
 ## For people
 
@@ -14,7 +14,7 @@
 - [AI access guide](https://github.com/smvueno/j-mount/blob/main/docs/ai-tool.md): levels (Off, Ask, Trusted), what asks the user, passwords, the audit log, every action
 - Connect Claude Code once: `claude mcp add --scope user jmount -- /Applications/J-MOUNT.app/Contents/MacOS/jmount mcp`
 - Three MCP tools: `jmount_status` (overview), `jmount_help` (actions), `jmount_do` (run one action). Tested with Claude Code; any MCP client that can start a local stdio server should work.
-- AI access is off until the user switches it on in App settings, AI on this Mac. It works only through a local socket, with no network port. The agent does not see passwords when it asks J-MOUNT to prompt the user. J-MOUNT's AI tools have no delete command. Your drives are normal folders, so an AI that can run Terminal commands could still delete files there, like anywhere on your Mac.
+- AI access is off until the user switches it on in App settings, AI on this Mac. It works only through a local socket, with no network port. The agent does not see passwords when it asks J-MOUNT to prompt the user. J-MOUNT's AI tools have no delete command. Your mounts are normal folders, so an AI that can run Terminal commands could still delete files there, like anywhere on your Mac.
 
 ## Licence and contact
 

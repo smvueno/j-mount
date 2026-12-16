@@ -1,3 +1,16 @@
+diff --git a/cmd/nfsmount/nfsmount.go b/cmd/nfsmount/nfsmount.go
+index 493c2bf..47acce4 100644
+--- a/cmd/nfsmount/nfsmount.go
++++ b/cmd/nfsmount/nfsmount.go
+@@ -93,7 +93,7 @@ func mount(VFS *vfs.VFS, mountpoint string, opt *mountlib.Options) (asyncerrors
+ 	cmd = append(cmd, "localhost:"+mountPath, mountpoint)
+ 	fs.Debugf(nil, "Running mount command: %q", cmd)
+ 
+-	out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput()
++	out, err := jmMountOr(s.Addr().String(), mountpoint, opt, exec.Command(cmd[0], cmd[1:]...).CombinedOutput) // J-MOUNT: named mount
+ 	if err != nil {
+ 		out = bytes.TrimSpace(out)
+ 		err = fmt.Errorf("%s: failed to mount NFS volume: %v", out, err)
 diff --git a/cmd/serve/nfs/filesystem.go b/cmd/serve/nfs/filesystem.go
 index 2ee8eca..4c48bc1 100644
 --- a/cmd/serve/nfs/filesystem.go
@@ -217,3 +230,29 @@ index 0b354d1..ed3bcf6 100644
  	}
  	h.opt.HandleLimit = h.opt.Limit()
  	h.Cache, err = h.getCache()
+diff --git a/vfs/vfs.go b/vfs/vfs.go
+index 2020bd1..22c0c7f 100644
+--- a/vfs/vfs.go
++++ b/vfs/vfs.go
+@@ -514,9 +514,20 @@ func (vfs *VFS) Root() (*Dir, error) {
+ 
+ var inodeCount atomic.Uint64
+ 
++// jmFirstFreeInode: J-MOUNT. macOS keeps the low file ids 2-15 for itself (HFS+ catalog ids below
++// kHFSFirstUserCatalogNodeID = 16; 2 = the top of a disk). An item that gets one breaks apps that work by file id
++// (Photoshop's Export saved to "/" instead). The root keeps 1, as on every mount; the next item gets 16.
++const jmFirstFreeInode = 16
++
+ // newInode creates a new unique inode number
+ func newInode() (inode uint64) {
+-	return inodeCount.Add(1)
++	for {
++		inode = inodeCount.Add(1)
++		if inode == 1 || inode >= jmFirstFreeInode {
++			return inode
++		}
++		inodeCount.CompareAndSwap(inode, jmFirstFreeInode-1) // skip the reserved ones
++	}
+ }
+ 
+ // Stat finds the Node by path starting from the root

@@ -357,7 +357,7 @@ fn note_done(client: &str, action: &str, tier: Tier, short: &str, answer: &Value
     let changes = !matches!(action, "drive.test" | "signin.google.start" | "signin.cancel") && !(action == "link.get" && tier != Tier::Confirm);
     if changes && answer["ok"] == true { crate::notify("J-MOUNT", &format!("{client} {}.", past(short))); }
 }
-/// "remove the drive X" -> "removed the drive X": the first word of the plain imperative sentence in past tense.
+/// "remove the mount X" -> "removed the mount X": the first word of the plain imperative sentence in past tense.
 fn past(short: &str) -> String {
     let (verb, rest) = short.split_once(' ').unwrap_or((short, ""));
     let v = match verb {
@@ -591,8 +591,8 @@ fn describe(action: &str, args: &Value, client: &str) -> (Prompt, String) {
     let (prompt, short) = match action {
         "drive.remove" => {
             let n = drive_name(id);
-            (p(format!("Remove the drive {} from J-MOUNT?", q(&n)), format!("The drive {} is removed from J-MOUNT on this Mac and its local cache is deleted. The files in the cloud or on the server are not touched.", q(&n)), "Remove drive"),
-             format!("remove the drive {}", q(&n)))
+            (p(format!("Remove the mount {} from J-MOUNT?", q(&n)), format!("The mount {} is removed from J-MOUNT on this Mac and its local cache is deleted. The files in the cloud or on the server are not touched.", q(&n)), "Remove mount"),
+             format!("remove the mount {}", q(&n)))
         }
         "drive.clear_cache" => {
             let n = drive_name(id);
@@ -628,24 +628,24 @@ fn describe(action: &str, args: &Value, client: &str) -> (Prompt, String) {
         "drive.add" => {
             let (n, kind) = (args["name"].as_str().unwrap_or(""), args["type"].as_str().unwrap_or(""));
             let place = format!("{}{}", actions::place_words(kind, &args["params"]), in_folder(args));
-            (p(format!("Add the drive {}?", q(n)), format!("J-MOUNT will add the drive {} on {place}.", q(n)), "Add drive"), format!("add the drive {} on {place}", q(n)))
+            (p(format!("Add the mount {}?", q(n)), format!("J-MOUNT will add the mount {} on {place}.", q(n)), "Add mount"), format!("add the mount {} on {place}", q(n)))
         }
         "drive.add_google" => {
             let n = args["name"].as_str().unwrap_or("");
-            (p(format!("Add the Google drive {}?", q(n)), format!("J-MOUNT will add the Google drive {} with the Google account that just signed in.", q(n)), "Add drive"), format!("add the Google drive {}", q(n)))
+            (p(format!("Add the Google Drive mount {}?", q(n)), format!("J-MOUNT will add the Google Drive mount {} with the Google account that just signed in.", q(n)), "Add mount"), format!("add the Google Drive mount {}", q(n)))
         }
         "drive.change" => {
             let n = drive_name(id);
             let kind = crate::find(id).map(|m| crate::conn::provider(&m).to_string()).unwrap_or_default();
             let place = format!("{}{}", actions::place_words(&kind, &args["params"]), in_folder(args));
             let pw = if args["secrets"].as_object().is_some_and(|o| !o.is_empty()) { " with a new password" } else { "" };
-            (p(format!("Change where {} points?", q(&n)), format!("J-MOUNT will connect the drive {} to {place}{pw}. If this is a different place, the drive's copies on this Mac are deleted (refused while files wait to upload); the files on the server are not touched.", q(&n)), "Change connection"),
+            (p(format!("Change where {} points?", q(&n)), format!("J-MOUNT will connect the mount {} to {place}{pw}. If this is a different place, the mount's copies on this Mac are deleted (refused while files wait to upload); the files on the server are not touched.", q(&n)), "Change connection"),
              format!("change the connection of {} to {place}{pw}", q(&n)))
         }
         "key.google.set" if crate::client_creds().is_err() => (p("Set the Google sign-in key?".into(), String::new(), "Allow"), "set the Google sign-in key".into()),
         "key.google.set" => {
             let cid = plain(args["client_id"].as_str().unwrap_or(""));
-            (p("Replace the Google sign-in key?".into(), format!("J-MOUNT will replace its Google sign-in key with the one with client ID \u{201c}{cid}\u{201d}. Google drives may need a new sign-in afterwards."), "Replace key"),
+            (p("Replace the Google sign-in key?".into(), format!("J-MOUNT will replace its Google sign-in key with the one with client ID \u{201c}{cid}\u{201d}. Google Drive mounts may need a new sign-in afterwards."), "Replace key"),
              "replace the Google sign-in key".into())
         }
         "upload.start" => {
@@ -680,7 +680,7 @@ fn describe(action: &str, args: &Value, client: &str) -> (Prompt, String) {
                 "drive.reload" => format!("reload {}", q(&drive_name(id))),
                 "drive.rename" => format!("rename {} to {}", q(&drive_name(id)), q(args["name"].as_str().unwrap_or(""))),
                 "drive.settings.set" => format!("change the settings of {}", q(&drive_name(id))),
-                "drive.order" => "change the order of the drives".into(),
+                "drive.order" => "change the order of the mounts".into(),
                 "drive.test" => format!("test a connection to {}", actions::place_words(args["type"].as_str().unwrap_or(""), &args["params"])),
                 "template.save" => format!("save the upload template {}", q(args["template"]["name"].as_str().unwrap_or(""))),
                 "upload.cancel" => "cancel the running upload".into(),
@@ -1004,7 +1004,7 @@ mod tests {
 
     /// The old switch reads as a level and is written as one at start; the door is open at ask and trusted only.
     #[test] fn notes_read_in_past_tense() {
-        assert_eq!(past("remove the drive \u{201c}X\u{201d}"), "removed the drive \u{201c}X\u{201d}");
+        assert_eq!(past("remove the mount \u{201c}X\u{201d}"), "removed the mount \u{201c}X\u{201d}");
         assert_eq!(past("connect \u{201c}Studio NAS\u{201d}"), "connected \u{201c}Studio NAS\u{201d}");
         assert_eq!(past("empty the cache of a"), "emptied the cache of a");
         assert_eq!(past("make a shortcut to b"), "made a shortcut to b");
@@ -1044,7 +1044,7 @@ mod tests {
         assert!(short.starts_with("change the connection of") && !short.contains("from"));
         let (p, _) = describe("drive.add", &json!({"name": "New", "type": "sftp", "params": {"host": "nas"}}), "c");
         assert!(p.header.contains("New") && p.body.contains("SFTP server"));
-        assert_eq!(cap(&describe("drive.order", &json!({"ids": []}), "c").1), "Change the order of the drives");
+        assert_eq!(cap(&describe("drive.order", &json!({"ids": []}), "c").1), "Change the order of the mounts");
         let (p, _) = describe("settings.set", &json!({"settings": {"aiAccess": "off"}}), "c");
         assert!(p.body.contains("AI access off") && p.yes == "Turn off");
         // text from the request stays one short line
@@ -1054,11 +1054,11 @@ mod tests {
     }
 
     /// Secrets in, end to end, in a throwaway HOME against `rclone serve sftp` on a temp folder (its password in its
-    /// environment, so the process list holds none to begin with): drive.test and drive.add with the password by value, from
+    /// environment, so the process list holds none to begin with): drive.test and mount.add with the password by value, from
     /// a file and from the user (this test plays the user through the window's own reply path), a wrong one, a cancelled one,
     /// drive.change. Meanwhile the process list is sampled; afterwards every file of the sandbox (logs, the audit log,
     /// sign-ins) and every answer is searched for the password: it must be nowhere. No Keychain call (placeholders keep it
-    /// from being a brand-new install; JM_KEYCHAIN_SERVICE is a test name), no drive of the user, no ~/Mounts.
+    /// from being a brand-new install; JM_KEYCHAIN_SERVICE is a test name), no mount of the user, no ~/Mounts.
     /// Run: JM_RCLONE=<path to rclone> cargo test e2e_secrets -- --ignored --nocapture
     #[test] #[ignore] fn e2e_secrets() {
         use crate::secrets::tests::reply;
@@ -1157,10 +1157,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// The whole life of a drive through the real `jmount` program and the real socket, in a throwaway HOME (a local
+    /// The whole life of a mount through the real `jmount` program and the real socket, in a throwaway HOME (a local
     /// `rclone serve sftp` is the "server", a real NFS mount of it in the sandbox): add, connect, write a file, see it
     /// uploaded, a removal refused while a file waits, disconnect, remove; and at level "ask" an add waits for the user.
-    /// Everything started is stopped at the end (or by the guard when a check fails). Never a drive of the user.
+    /// Everything started is stopped at the end (or by the guard when a check fails). Never a mount of the user.
     /// Run through scripts/tests/ai.sh (needs JM_RCLONE and JM_AI_E2E_CLI).
     #[test] #[ignore] fn e2e_flow() {
         use std::process::{Child, Command, Stdio};
@@ -1169,7 +1169,7 @@ mod tests {
             fn stop(&mut self) { if let Some(mut c) = self.0.take() { let _ = c.kill(); let _ = c.wait(); } }
         }
         impl Drop for Server { fn drop(&mut self) { self.stop(); } }
-        /// Stops every drive of the sandbox, whatever happened (a failed check included).
+        /// Stops every mount of the sandbox, whatever happened (a failed check included).
         struct Guard(PathBuf);
         impl Drop for Guard { fn drop(&mut self) {
             for m in crate::load_all() {
@@ -1187,7 +1187,7 @@ mod tests {
         crate::write_json(&crate::app_file(), &json!({"aiAccess": "trusted", "notifications": false})).unwrap();
         std::os::unix::fs::symlink(&rclone_bin, crate::rclone()).unwrap();
         std::fs::write(crate::rconf(), "").unwrap();
-        // placeholders take every low id and every rc port, so nothing here can be taken for a drive of the user
+        // placeholders take every low id and every rc port, so nothing here can be taken for a mount of the user
         crate::write_json(&crate::mounts_file(), &json!((2..32).map(|n| json!({"id": format!("m{n}"), "name": format!("placeholder{n}"), "dir": home.join(format!("placeholder{n}")).to_string_lossy(), "rc_port": 5578 + n, "remote": ""})).collect::<Vec<_>>())).unwrap();
         let sock = sock_path();
         apply();
@@ -1233,7 +1233,7 @@ mod tests {
         crate::write_json(&crate::app_file(), &json!({"aiAccess": "trusted", "notifications": false})).unwrap();
         let id = call("drive.add", add)["result"]["id"].as_str().expect("added").to_string();
         let dir = PathBuf::from(call("drive.get", json!({"id": id}))["result"]["dir"].as_str().unwrap());
-        assert!(dir.starts_with(&home), "the drive lives in the sandbox: {dir:?}");
+        assert!(dir.starts_with(&home), "the mount lives in the sandbox: {dir:?}");
         assert_eq!(call("drive.connect", json!({"id": id}))["ok"], true);
         wait("connected", 90, &|| drive_state(&id)["status"] == "connected");
         // a file written into the mount reaches the server, and status says nothing waits any more
@@ -1243,7 +1243,7 @@ mod tests {
         // a removal is refused while connected
         let v = call("drive.remove", json!({"id": id}));
         assert!(v["ok"] == false && v["error"].as_str().unwrap().contains("Disconnect"), "{v}");
-        // a file that waits to upload: the server goes away, a file is written, the drive is disconnected
+        // a file that waits to upload: the server goes away, a file is written, the mount is disconnected
         srv.stop();
         std::fs::write(dir.join("waiting.txt"), b"not up yet").unwrap();
         wait("a file waits", 30, &|| drive_state(&id)["cacheWaiting"].as_u64().unwrap_or(0) > 0);
@@ -1252,7 +1252,7 @@ mod tests {
         wait("disconnected", 120, &|| drive_state(&id)["status"] == "disconnected");
         let v = call("drive.remove", json!({"id": id}));
         assert!(v["ok"] == false && v["error"].as_str().unwrap().contains("haven't been uploaded"), "removal refused while a file waits: {v}");
-        assert!(call("drive.list", json!({}))["result"].as_array().unwrap().iter().any(|d| d["id"] == id.as_str()), "the drive is still there");
+        assert!(call("drive.list", json!({}))["result"].as_array().unwrap().iter().any(|d| d["id"] == id.as_str()), "the mount is still there");
         // the server answers again: the waiting file goes up, then it can be removed
         srv = start_server();
         assert_eq!(call("drive.connect", json!({"id": id}))["ok"], true);
@@ -1263,7 +1263,7 @@ mod tests {
         wait("disconnected", 60, &|| drive_state(&id)["status"] == "disconnected");
         assert_eq!(call("drive.remove", json!({"id": id}))["ok"], true);
         assert!(!call("drive.list", json!({}))["result"].as_array().unwrap().iter().any(|d| d["id"] == id.as_str()), "removed");
-        assert!(served.join("share/one.txt").exists(), "removing a drive never touches the server");
+        assert!(served.join("share/one.txt").exists(), "removing a mount never touches the server");
         // the audit log has the run, and never the password
         let log = std::fs::read_to_string(log_path()).unwrap();
         assert!(log.contains("\"client\":\"e2e-flow\"") && log.contains("drive.remove") && !log.contains(&pw));

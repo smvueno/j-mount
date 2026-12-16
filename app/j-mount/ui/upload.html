@@ -15,12 +15,12 @@ const short=p=>p.replace(/^\/Users\/[^/]+/,"~"), cut=p=>{const i=p.lastIndexOf("
 (function(){const [name,dir]=cut(path);
   $("what").textContent=items.length?`${items.length===1?"“"+items[0]+"”":items.length+" items"} from ${short(path)}`+(items.length>1?": "+items.slice(0,4).join(", ")+(items.length>4?" and "+(items.length-4)+" more":""):"")
     :`The folder “${name}” from ${dir}`})();
-const mountOf=t=>(drives.find(m=>m.id===t.mountId))||t;   // a target carries its drive id (or its own service)
+const mountOf=t=>(drives.find(m=>m.id===t.mountId))||t;   // a target carries its mount id (or its own service)
 function cur(){return targets.find(t=>t.id===sel)}
 function setStage(s){stage=s; const ok=!!cur();
   $("choose").hidden=s!=="choose"; $("manage").hidden=s!=="choose"; $("dry").hidden=s!=="choose"; $("stop").hidden=s!=="run"; $("go").hidden=s==="run";
   if(s!=="done") $("again").hidden=true;
-  $("go").textContent=s==="done"?"Close":ok&&cur().transferMode==="move"?"Move to drive":"Upload";
+  $("go").textContent=s==="done"?"Close":ok&&cur().transferMode==="move"?"Move to mount":"Upload";
   $("go").disabled=s==="choose"&&!ok; $("dry").disabled=!ok; setTimeout(fit,20)}
 function render(){
   const list=$("list"); list.replaceChildren();
@@ -42,13 +42,13 @@ $("dry").onclick=async()=>{const t=cur();if(!t)return;$("dry").disabled=$("go").
     const L=[el("div","h",r.upload+" file"+(r.upload===1?"":"s")+" would "+(r.transferMode==="move"?"move":"upload")+" · "+fmtSize(r.uploadBytes)),el("div","s","To: "+r.dest)];
     (r.dests||[]).slice(0,12).forEach(d=>L.push(el("div","s","→ "+d.dest+" · "+d.files+" file"+(d.files===1?"":"s")+(d.upload<d.files?", "+(d.files-d.upload)+" already there":""))));
     if((r.dests||[]).length>12)L.push(el("div","s","→ and "+(r.dests.length-12)+" more folders"));
-    if(r.skipped)L.push(el("div",null,r.skipped+" already on the drive, left alone")); if(r.excluded)L.push(el("div",null,r.excluded+" skipped by the template"));
+    if(r.skipped)L.push(el("div",null,r.skipped+" already on the mount, left alone")); if(r.excluded)L.push(el("div",null,r.excluded+" skipped by the template"));
     if(r.uploadSample.length){L.push(el("div",null,"For example:"));r.uploadSample.forEach(s=>L.push(el("div","s","+ "+s)))}
     if(r.excludedSample.length){L.push(el("div",null,"Skipped, for example:"));r.excludedSample.forEach(s=>L.push(el("div","s","− "+s)))}
     show("Preview · nothing was uploaded",L)}catch(x){show("Preview",[el("div","warn",String(x))])}
   setStage("choose")};
 async function start(){const t=cur();if(!t)return; fail("");
-  if(t.transferMode==="move"&&!await jmConfirm(`Move uploads each file to ${svcThe(mountOf(t))}, then deletes it from this Mac once it is safely there.\n\nGoes to: ${t.dest}\n\nFolders on the drive are merged, never replaced. Continue?`,{ok:"Move",danger:true}))return;
+  if(t.transferMode==="move"&&!await jmConfirm(`Move uploads each file to ${svcThe(mountOf(t))}, then deletes it from this Mac once it is safely there.\n\nGoes to: ${t.dest}\n\nFolders on the mount are merged, never replaced. Continue?`,{ok:"Move",danger:true}))return;
   // looking through the files can take a moment, so the window already shows the running stage (with Cancel upload)
   setStage("run");show("Uploading",[el("div",null,"Looking through the files…")]);
   try{await invoke("upload_start",{path,id:t.id,items})}catch(x){$("resWrap").hidden=true;setStage("choose");fail(x==="Cancelled"?"":x)}}
@@ -64,9 +64,9 @@ listen("upload-done",e=>{const d=e.payload, good=d.ok&&!d.cancelled;
   const L=[el("div","h",d.cancelled?"Upload cancelled":d.ok?"✓ Upload complete":"The upload had a problem"),
     el("div",null,d.files+" file"+(d.files===1?"":"s")+" "+(d.transferMode==="move"?"moved":"uploaded")+" · "+fmtSize(d.bytes)),el("div","s","To: "+d.dest)];
   if(d.error)L.push(el("div","warn",d.error)); if(d.alias)L.push(el("div",null,d.alias));
-  if(!good)L.push(el("div","s","Files already uploaded stay on the drive. Upload again to continue where it stopped."));
+  if(!good)L.push(el("div","s","Files already uploaded stay on the mount. Upload again to continue where it stopped."));
   show("Result",L); setStage("done"); $("again").hidden=good});
-$("stop").onclick=async()=>{if(await jmConfirm("Cancel the upload? Files already uploaded stay on the drive.",{ok:"Cancel upload",cancel:"Keep going"}))invoke("upload_cancel")};
+$("stop").onclick=async()=>{if(await jmConfirm("Cancel the upload? Files already uploaded stay on the mount.",{ok:"Cancel upload",cancel:"Keep going"}))invoke("upload_cancel")};
 $("manage").onclick=()=>openWin("templates");
 window.addEventListener("focus",()=>{if(stage==="choose")load()});
 load().then(jmReady);

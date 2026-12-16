@@ -3,8 +3,8 @@
 const mounts=[{id:"m2",name:"Photo Archive",dir:"/Users/x/Mounts/Photo Archive",status:"connected",uploading:2,queued:5,cacheBytes:3.2e9,lastError:"",settings:{cacheMaxGB:50,cacheMaxHours:24,minFreeGB:20,readOnly:false,connectAtLogin:true,requireVpn:false,extraFlags:""}},
  {id:"m3",name:"Weddings <b>2024</b>",dir:"/Users/x/Mounts/Archive",status:"error",uploading:0,queued:0,cacheBytes:0,lastError:"boom",settings:{}},
  {id:"m4",name:"Backups",dir:"/Users/x/Mounts/Test",status:"disconnected",uploading:0,queued:0,cacheBytes:0,lastError:"",settings:{}},
- {id:"m5",name:"Office server",provider:"sftp",dir:"/Users/x/Mounts/Office server",status:"connected",uploading:0,queued:0,cacheBytes:2e9,lastError:"",settings:{}}];
-// what the backend adds to every drive (docs/connections.md): provider, caps, service. A drive without them is Google Drive.
+ {id:"m5",name:"Office server",provider:"sftp",dir:"/Users/x/Mounts/Office server",status:"connected",compat:true,uploading:0,queued:0,cacheBytes:2e9,lastError:"",settings:{}}];
+// what the backend adds to every mount (docs/connections.md): provider, caps, service. A drive without them is Google Drive.
 mounts.forEach(m=>{if(m.provider==='sftp'){m.caps={link:false,people:false,hashes:['md5','sha1'],poll:false};m.service='SFTP server'}else{m.provider='drive';m.caps={link:true,people:true,hashes:['md5','sha1','sha256'],poll:true};m.service='Google Drive'}});
 const state={vpn:true,keepOnQuit:true,junkBlocked:3,totals:{uploading:2,queued:5,errored:0},mounts,
  transfers:[{name:"2026/a/DSC04211.ARW",mount:"Photo Archive",dir:"up",pct:62,size:47e6,speed:8e6,eta:4},{name:"2026/a/DSC04212.ARW",mount:"Photo Archive",dir:"down",pct:35,size:4.7e6,speed:7e6,eta:90}],
@@ -41,7 +41,7 @@ const R={
    if(a.folder==="other"&&!a.confirmMove)throw "MOVE";
    return {moved:a.folder==="other"}},
  safe_status:()=>({state:new URLSearchParams(location.search).get("__safe")||"off"}), safe_protect:async()=>{await new Promise(r=>setTimeout(r,1500));if(new URLSearchParams(location.search).get("__safefail"))throw "Some files are still uploading. Let them finish, then try again."},
- secret_prompt:()=>new URLSearchParams(location.search).get("__gone")?Promise.reject("This question is no longer open."):({field:"password",purpose:"add the drive “Office server” on the SFTP server “files.example.com” as “bob”",client:"claude-code"}),
+ secret_prompt:()=>new URLSearchParams(location.search).get("__gone")?Promise.reject("This question is no longer open."):({field:"password",purpose:"add the mount “Office server” on the SFTP server “files.example.com” as “bob”",client:"claude-code"}),
  secret_answer:()=>null,
  ai_info:()=>({program:"/Applications/J-MOUNT.app/Contents/MacOS/jmount",problem:new URLSearchParams(location.search).get("__aiprob")||null,today:+(new URLSearchParams(location.search).get("__aitoday")||14),last:"drive connect at 13:40",log:"/x/config/ai-log.jsonl"}),
  ai_pending:()=>{const n=new URLSearchParams(location.search).get("__ai"),L=[{job:"j1",client:"Claude Code",what:"wants to share \u201cWedding 2026-11\u201d with anna@example.com (can view)",since:1797000000},

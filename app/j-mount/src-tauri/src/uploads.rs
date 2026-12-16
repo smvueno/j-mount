@@ -65,7 +65,7 @@ pub fn tpl_save(template: Value) -> Result<String, String> {
     tp::clean(&mut t)?;
     for k in ["conflictLabel", "dest", "error"] { if let Some(o) = t.as_object_mut() { o.remove(k); } }
     if t["name"].as_str().unwrap_or("").trim().is_empty() { return Err("Give the template a name.".into()); }
-    if find(t["mountId"].as_str().unwrap_or("")).is_none() { return Err("Choose a drive.".into()); }
+    if find(t["mountId"].as_str().unwrap_or("")).is_none() { return Err("Choose a mount.".into()); }
     tp::check_safe(&t)?;
     let mut all = load_templates();
     if t["id"].as_str().unwrap_or("").is_empty() { t["id"] = json!(free_id("t", &all)); }
@@ -259,10 +259,10 @@ struct Target { t: Value, m: Value, parts: Vec<Value>, ctx: tp::Ctx, path: PathB
 fn resolve(path: &str, id: &str) -> Result<Target, String> {
     let p = Path::new(path);
     if !p.is_dir() { return Err("Pick a folder (not a file).".into()); }
-    if p.starts_with(mounts_dir()) { return Err("This folder is already inside a J-MOUNT drive.".into()); }
+    if p.starts_with(mounts_dir()) { return Err("This folder is already inside a J-MOUNT mount.".into()); }
     let t = load_templates().into_iter().find(|x| x["id"] == id).ok_or("Template not found")?;
-    let m = find(t["mountId"].as_str().unwrap_or("")).ok_or("This template's drive no longer exists. Edit the template.")?;
-    if remote_of(&m).is_empty() { return Err("No sign-in is stored for this drive".into()); }
+    let m = find(t["mountId"].as_str().unwrap_or("")).ok_or("This template's mount no longer exists. Edit the template.")?;
+    if remote_of(&m).is_empty() { return Err("No sign-in is stored for this mount".into()); }
     Ok(Target { t, m, parts: load_parts(), ctx: tp::Ctx::of(p), path: p.to_path_buf() })
 }
 /// One rclone run: a destination, and the files for it. `None` = the whole folder through the template's filters.
@@ -307,7 +307,7 @@ fn same_folder(remote: &str, sub: &str, seen: &mut HashMap<String, Vec<String>>)
                 let o = rclone_proc(&["lsjson".into(), "--dirs-only".into(), "--no-modtime".into(), format!("{remote}:{parent}")]).output().map_err(|e| e.to_string())?;
                 let v = if o.status.success() { serde_json::from_slice::<Value>(&o.stdout).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|f| f["Name"].as_str().map(String::from)).collect() }
                     else if o.status.code() == Some(3) { vec![] } // the parent does not exist yet
-                    else { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("Could not look at the drive").to_string()) };
+                    else { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("Could not look at the mount").to_string()) };
                 seen.insert(parent.clone(), v);
             }
             let there = &seen[&parent];
@@ -510,7 +510,7 @@ fn run_job(j: &Job, tell: &dyn Fn(Value)) -> Value {
             tell(json!({"pct": if all > 0.0 { (done / all * 100.0).floor() } else { 0.0 }, "bytes": done, "totalBytes": all, "files": if many { json!(files + f) } else { s["transfers"].clone() },
                 "totalFiles": if many { json!(j.inc.len()) } else { s["totalTransfers"].clone() }, "speed": s["speed"], "eta": s["eta"], "errors": s["errors"], "current": cur, "dest": dest}));
         }, &|file, size| {
-            // these uploads have their own rclone, so the drive's list of finished transfers never sees them
+            // these uploads have their own rclone, so the mount's list of finished transfers never sees them
             let name = if r.sub.is_empty() { file.to_string() } else { format!("{}/{file}", r.sub) };
             crate::append_history(&json!({"ts": crate::now_secs(), "mountId": j.x.m["id"], "mount": j.x.m["name"], "name": name, "size": size, "dir": "up"}));
         })) {
@@ -546,7 +546,7 @@ fn run_rclone(args: &[String], tell: &dyn Fn(&Value), copied: &dyn Fn(&str, &Val
     let ok = child.wait().map(|s| s.success()).unwrap_or(false);
     Ok((ok, stats, last_error(&errs)))
 }
-/// Make a destination and wait until the drive shows it. The next run then finds the shared folders instead of making them
+/// Make a destination and wait until the mount shows it. The next run then finds the shared folders instead of making them
 /// again (Google allows two folders of the same name).
 fn make_sure_folder(remote: &str, sub: &str) -> Result<(), String> {
     if sub.is_empty() { return Ok(()); }
@@ -559,12 +559,12 @@ fn make_sure_folder(remote: &str, sub: &str) -> Result<(), String> {
         if CANCELLED.load(SeqCst) { return Err("Cancelled".into()); }
         thread::sleep(std::time::Duration::from_secs(1));
     }
-    Err(format!("“{sub}” did not show up on the drive. Its files were not uploaded."))
+    Err(format!("“{sub}” did not show up on the mount. Its files were not uploaded."))
 }
 
 fn shortcut_name(shared: &str, drive: &str, provider: &str) -> String { format!("{}{}", crate::conn::shortcut_prefix(provider), shared.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(drive).replace(['/', ':'], "-")) }
-/// J-MOUNT shortcut "GDrive - <name>.inetloc" to the folder all files share. Needs no connected drive, and opening it
-/// later offers to connect the drive (a Finder alias hangs Finder instead).
+/// J-MOUNT shortcut "GDrive - <name>.inetloc" to the folder all files share. Needs no connected mount, and opening it
+/// later offers to connect the mount (a Finder alias hangs Finder instead).
 fn make_shortcut(j: &Job) -> String {
     let name = shortcut_name(&j.shared, j.x.m["name"].as_str().unwrap_or("drive"), crate::conn::provider(&j.x.m));
     let dir = match j.x.t["shortcut"].as_str() { Some("inside") => j.x.path.clone(), Some("desktop") => home_dir().join("Desktop"), _ => j.x.path.parent().unwrap_or(&j.x.path).to_path_buf() };
@@ -668,13 +668,13 @@ mod tests {
         std::fs::remove_dir_all(drive.join("Sorted")).unwrap();
         go(&id, Some(vec!["sub".into(), "raw.ARW".into()])); assert_eq!(keys(&tree(&drive.join("Sorted"))), ["R5/sub/b.jpg", "RAW/raw.ARW"]);
         // 4) move: uploaded files leave the Mac, everything else stays; a file already there stays too ("leave alone")
-        std::fs::write(drive.join("Sorted/RAW/raw.ARW"), "older on the drive").unwrap();
+        std::fs::write(drive.join("Sorted/RAW/raw.ARW"), "older on the mount").unwrap();
         let mut t = load_templates().into_iter().find(|t| t["id"] == id.as_str()).unwrap(); t["transferMode"] = json!("move"); save(t.clone());
         let before = tree(&src); let r = go(&id, None); assert_eq!(r["ok"], true, "{r}");
         let (left, there) = (tree(&src), tree(&drive.join("Sorted"))); println!("left on the Mac after move: {:?}", keys(&left));
-        assert_eq!(keys(&left), [".DS_Store", "GDrive - old.inetloc", "raw.ARW", "sub/b.jpg", "x.PSD"], "files the drive already had stay here");
+        assert_eq!(keys(&left), [".DS_Store", "GDrive - old.inetloc", "raw.ARW", "sub/b.jpg", "x.PSD"], "files the mount already had stay here");
         for (k, v) in &before { assert!(left.get(k) == Some(v) || there.values().any(|x| x == v), "{k} is neither here nor there"); }
-        assert_eq!(there["RAW/raw.ARW"], b"older on the drive");
+        assert_eq!(there["RAW/raw.ARW"], b"older on the mount");
         // 5) two files for one place: refused before anything moves
         fill(); std::fs::create_dir_all(src.join("R5")).unwrap(); photo(&src.join("R5/q.jpg"), &plain, "2026:03:15 00:10:00", "Sony A7"); photo(&src.join("q.jpg"), &plain, "2026:03:15 00:10:00", "Canon R5");
         t["levels"] = json!([]); t["sort"] = json!({"rules": [{"match": [{"f": "camera", "v": "Canon R5"}], "levels": [[{"text": "R5"}]]}], "rest": []}); t["conflictMode"] = json!("overwrite"); save(t.clone());
@@ -683,14 +683,14 @@ mod tests {
         std::fs::remove_dir_all(src.join("R5")).unwrap();
         { let _b = Busy::take().unwrap(); assert!(Busy::take().is_err()); let j = plan(&s, &id, &None).unwrap(); upload_cancel(); let r = run_job(&j, &|_| {}); assert_eq!(r["cancelled"], true); assert_eq!(r["files"], 0); }
         assert_eq!(tree(&src).len(), before.0.len() - 1); assert!(Busy::take().is_ok());
-        // 7) a drive that cannot take files: an error, and Move deletes nothing
+        // 7) a mount that cannot take files: an error, and Move deletes nothing
         std::fs::write(drive.join("R5"), "a file where the folder should go").unwrap();
         let n = tree(&src); let r = go(&id, Some(vec!["q.jpg".into(), "none.jpg".into()])); println!("problem: {}", r["error"]); assert_eq!(r["ok"], false);
         assert_eq!(tree(&src).get("q.jpg"), n.get("q.jpg")); assert!(tree(&drive).contains_key("none.jpg"), "the other run still went through");
         // 8) a folder in the other spelling of ガ is found and reused
         let nfd = "カ\u{3099}イト\u{3099}"; std::fs::create_dir_all(drive.join("Kana").join(nfd)).unwrap();
         assert_eq!(same_folder("jmtest", "Kana/ガイド/x", &mut HashMap::new()).unwrap(), format!("Kana/{nfd}/x")); assert_eq!(same_folder("jmtest", "New/ガイド", &mut HashMap::new()).unwrap(), "New/ガイド");
-        assert!(same_folder("nosuch", "ガ", &mut HashMap::new()).is_err(), "when the drive cannot be asked, do not guess");
+        assert!(same_folder("nosuch", "ガ", &mut HashMap::new()).is_err(), "when the mount cannot be asked, do not guess");
         // 9) name parts: a used one cannot be deleted
         assert!(part_delete("session".into()).is_err()); let p = part_save(json!({"name": "Client", "from": "above", "bits": [{"rules": [{"k": "before", "c": "+"}]}]})).unwrap(); part_delete(p).unwrap(); assert_eq!(load_parts().len(), 1);
         let _ = std::fs::remove_dir_all(&home);

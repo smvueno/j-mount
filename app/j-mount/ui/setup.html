@@ -11,12 +11,12 @@
 <div class="bar"><span class="hint" id="sum" style="margin-right:auto"></span><button id="restart">Restart J-MOUNT</button><button class="p" id="finish">Done</button></div>
 <script src="app.js"></script><script>
 const STEPS=[
- {k:"googleKey",t:"Google sign-in key",d:"Only needed for Google Drive: your own Google key (OAuth client ID and secret), once per Mac. Skip it if you will not add a Google drive.",btn:"Enter key",act:"googleKey",ok:s=>s.googleKey},
- {k:"google",t:"Add a drive",d:"Google Drive, a server (SFTP, FTP, WebDAV) or a Windows share. Pick one and fill in the details.",btn:"Add drive",act:"addMount",ok:s=>s.google&&s.mounts>0},
- {k:"volumeAccess",t:"Access to your drives",d:"macOS permission for J-MOUNT to work inside your drives. If it got stuck after an update, Fix resets it properly and asks once again.",btn:"Fix",act:"fixVolumeAccess",ok:s=>s.volumeAccess!=="denied"},
- {k:"finderExt",t:"Finder menu",d:"Adds “J-MOUNT ▸” (Share, Copy link…) to right-click inside your drives. Turn on “J-MOUNT Finder” under Extensions.",btn:"Turn on",act:"finderExt",ok:s=>s.finderExt==="on"},
- {k:"launchAtLogin",t:"Start at login",d:"J-MOUNT and your drives are ready when you log in.",btn:"Turn on",act:"launchAtLogin",ok:s=>s.launchAtLogin},
- {k:"blockJunk",t:"Junk-file protection",d:"Keeps .DS_Store, ._ files, Thumbs.db out of your Drive.",btn:"Turn on",act:"blockJunk",ok:s=>s.blockJunk},
+ {k:"googleKey",t:"Google sign-in key",d:"Only needed for Google Drive: your own Google key (OAuth client ID and secret), once per Mac. Skip it if you will not add a Google Drive mount.",btn:"Enter key",act:"googleKey",ok:s=>s.googleKey},
+ {k:"google",t:"Add a mount",d:"Google Drive, a server (SFTP, FTP, WebDAV) or a Windows share. Pick one and fill in the details.",btn:"Add mount",act:"addMount",ok:s=>s.google&&s.mounts>0},
+ {k:"volumeAccess",t:"Access to your mounts",d:"macOS permission for J-MOUNT to work inside your mounts. If it got stuck after an update, Fix resets it properly and asks once again.",btn:"Fix",act:"fixVolumeAccess",ok:s=>s.volumeAccess!=="denied"},
+ {k:"finderExt",t:"Finder menu",d:"Adds “J-MOUNT ▸” (Share, Copy link…) to right-click inside your mounts. Turn on “J-MOUNT Finder” under Extensions.",btn:"Turn on",act:"finderExt",ok:s=>s.finderExt==="on"},
+ {k:"launchAtLogin",t:"Start at login",d:"J-MOUNT and your mounts are ready when you log in.",btn:"Turn on",act:"launchAtLogin",ok:s=>s.launchAtLogin},
+ {k:"blockJunk",t:"Junk-file protection",d:"Keeps .DS_Store, ._ files, Thumbs.db out of your mounts.",btn:"Turn on",act:"blockJunk",ok:s=>s.blockJunk},
 ];
 async function refresh(){const s=await invoke("setup_status"); let n=0;
   $("steps").innerHTML=STEPS.map(x=>{const ok=x.ok(s); if(ok)n++;
@@ -24,7 +24,7 @@ async function refresh(){const s=await invoke("setup_status"); let n=0;
       ${ok?'<span class="done">Done</span>':`<button data-a="${x.act}">${x.btn}</button>`}</div>`}).join("");
   $("steps").querySelectorAll("button").forEach(b=>b.onclick=async()=>{try{await invoke("setup_action",{what:b.dataset.a});setTimeout(refresh,800)}catch(e){fail(e)}});
   $("sum").textContent=`${n} of ${STEPS.length} done`;
-  // restart only helps when macOS access to the drives is missing
+  // restart only helps when macOS access to the mounts is missing
   $("restart").disabled=s.volumeAccess!=="denied"; $("restart").title=$("restart").disabled?"Not needed right now":"Restart to apply the permission";
 }
 $("restart").onclick=()=>invoke("setup_action",{what:"restart"});

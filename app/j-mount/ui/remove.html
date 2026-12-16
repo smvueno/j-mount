@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Remove drive</title><link rel="stylesheet" href="app.css">
+<!doctype html><html><head><meta charset="utf-8"><title>Remove mount</title><link rel="stylesheet" href="app.css">
 <style>
 .safe{background:color-mix(in srgb,var(--ok) 12%,var(--card));border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);border-radius:12px;padding:12px 14px;margin-top:14px}
 .safe b{color:var(--ok)}.safe p{margin-top:4px;color:var(--fg);font-size:12px}
@@ -10,41 +10,41 @@
 ul{margin:6px 0 0 18px;padding:0;font-size:12px}li{margin:2px 0}
 button.danger{background:var(--err);border-color:var(--err);color:#fff}button.danger:disabled{opacity:.35}
 </style></head><body>
-<h1 id="title">Remove drive</h1><div class="hint" id="sub"></div>
+<h1 id="title">Remove mount</h1><div class="hint" id="sub"></div>
 
 <div class="safe"><b id="safeB">Your files in Google Drive are safe.</b>
- <p id="safeP">Removing a drive only takes it out of J-MOUNT on this Mac. Nothing in Google Drive is deleted, moved or changed.</p></div>
+ <p id="safeP">Removing a mount only takes it out of J-MOUNT on this Mac. Nothing in Google Drive is deleted, moved or changed.</p></div>
 
 <h2>Safety checks</h2><div class="card" id="checks"></div>
 
 <h2>What will happen</h2><div class="card"><div class="chk"><div class="t">
  <ul id="will"></ul></div></div></div>
 
-<div class="bar"><button id="cancel">Cancel</button><button class="danger" id="go" disabled>Remove drive…</button></div>
+<div class="bar"><button id="cancel">Cancel</button><button class="danger" id="go" disabled>Remove mount…</button></div>
 
 <script>window.JM_WAIT=true</script><script src="app.js"></script><script>
 const id=new URLSearchParams(location.search).get("id"); let c=null, first=true, S="in Google Drive", G=true;
-const gotM=invoke("get_mount",{id}).then(m=>{S=svcIn(m);G=isGoogle(m);$("safeB").textContent=`Your files ${S} are safe.`;$("safeP").textContent=`Removing a drive only takes it out of J-MOUNT on this Mac. Nothing ${S} is deleted, moved or changed.`;}).catch(()=>{});
+const gotM=invoke("get_mount",{id}).then(m=>{S=svcIn(m);G=isGoogle(m);$("safeB").textContent=`Your files ${S} are safe.`;$("safeP").textContent=`Removing a mount only takes it out of J-MOUNT on this Mac. Nothing ${S} is deleted, moved or changed.`;}).catch(()=>{});
 function row(state,title,text,btn){return `<div class="chk"><span class="i ${state}">${state==="ok"?"✓":state==="bad"?"!":"–"}</span><div class="t"><b>${title}</b><small>${text}</small></div>${btn||""}</div>`}
 async function check(){
   try{c=await invoke("remove_check",{id})}catch(e){fail(e);return}
   $("title").textContent=`Remove “${c.name}”`; $("sub").textContent=c.dir;
   const pend=c.uploading+c.queued;
   const rows=[
-    c.connected?row("warn","Drive is connected","It will be disconnected safely first. Files waiting to upload stay safe.",'<button id="disc">Disconnect safely</button>')
-               :row("ok","Disconnected","The drive is off on this Mac."),
-    pend?row("bad",`${pend} file(s) still uploading`,"Keep the drive connected until they finish. They exist only on this Mac right now.")
+    c.connected?row("warn","Mount is connected","It will be disconnected safely first. Files waiting to upload stay safe.",'<button id="disc">Disconnect safely</button>')
+               :row("ok","Disconnected","The mount is off on this Mac."),
+    pend?row("bad",`${pend} file(s) still uploading`,"Keep the mount connected until they finish. They exist only on this Mac right now.")
         :row("ok","Nothing uploading","No transfers in progress."),
-    c.dirty?row("bad",`${c.dirty} file(s) not online yet`,`These were saved to the drive but never reached ${S.replace(/^(in|on) /,"")}, for example after a crash or an outage. Connect the drive so they can upload first.<br>${c.dirtyFiles.map(esc).join("<br>")}`)
+    c.dirty?row("bad",`${c.dirty} file(s) not online yet`,`These were saved to the mount but never reached ${S.replace(/^(in|on) /,"")}, for example after a crash or an outage. Connect the mount so they can upload first.<br>${c.dirtyFiles.map(esc).join("<br>")}`)
            :row("ok","Everything is online","Nothing is waiting in the local cache."),
-    c.orphans?row("bad",`${c.orphans} item(s) only on this Mac`,"Something was saved into the drive's folder while it was disconnected. Move it somewhere safe first.",'<button id="showorph">Show in Finder</button>')
-             :row("ok","The drive's folder is empty","Nothing was saved there while disconnected."),
+    c.orphans?row("bad",`${c.orphans} item(s) only on this Mac`,"Something was saved into the mount's folder while it was disconnected. Move it somewhere safe first.",'<button id="showorph">Show in Finder</button>')
+             :row("ok","The mount's folder is empty","Nothing was saved there while disconnected."),
   ];
   $("checks").innerHTML=rows.join("");
-  $("will").innerHTML=[`“${esc(c.name)}” is removed from J-MOUNT`,`The drive's empty folder is removed from this Mac`,
+  $("will").innerHTML=[`“${esc(c.name)}” is removed from J-MOUNT`,`The mount's empty folder is removed from this Mac`,
     `Local cache is deleted (${fmtSize(c.cacheBytes)} of downloaded copies; the originals stay ${S})`,
-    G?(c.sharedLogin?"The Google login stays (another drive uses it)":"The saved Google login for this drive is removed from this Mac"):"The saved sign-in for this drive is removed from this Mac",
-    "A Finder sidebar entry for this drive stops working. Remove it from the sidebar"].map(x=>`<li>${x}</li>`).join("");
+    G?(c.sharedLogin?"The Google login stays (another mount uses it)":"The saved Google login for this mount is removed from this Mac"):"The saved sign-in for this mount is removed from this Mac",
+    "A Finder sidebar entry for this mount stops working. Remove it from the sidebar"].map(x=>`<li>${x}</li>`).join("");
   if($("disc")) $("disc").onclick=async()=>{$("disc").disabled=true;$("disc").textContent="Disconnecting…";try{await invoke("disconnect_wait",{id})}catch(e){fail(e)}check()};
   if($("showorph")) $("showorph").onclick=()=>invoke("open_folder",{dir:c.dir});
   update(); if(first){first=false;jmReady()}
@@ -52,8 +52,8 @@ async function check(){
 const safe=()=>c&&!c.connected&&!(c.uploading+c.queued)&&!c.dirty&&!c.orphans;
 function update(){ $("go").disabled=!safe(); $("go").title=safe()?"":"Fix the items marked ! above first"; }
 $("go").onclick=async()=>{
-  if(!await jmConfirm(`Remove “${c.name}” from J-MOUNT?\n\nNothing ${S} is deleted or changed. You can add the drive again any time.`,{ok:"Remove drive",danger:true})) return;
-  $("go").disabled=true; try{await invoke("remove_mount",{id,confirm:"DELETE"});saved("Drive removed");setTimeout(closeWin,1100)}
+  if(!await jmConfirm(`Remove “${c.name}” from J-MOUNT?\n\nNothing ${S} is deleted or changed. You can add the mount again any time.`,{ok:"Remove mount",danger:true})) return;
+  $("go").disabled=true; try{await invoke("remove_mount",{id,confirm:"DELETE"});saved("Mount removed");setTimeout(closeWin,1100)}
   catch(e){fail(e);check()}};
 $("cancel").onclick=closeWin;
 gotM.then(()=>{check(); setInterval(check,3000)});

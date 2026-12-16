@@ -77,8 +77,8 @@ if(!PANEL){
 
 // ---- feedback ----
 // the one done sign: call saved() after any successful change
-// cache of one drive (an entry of get_state().mounts): "3.2 GB cached · frees in 1 h 40 min", or "" when there is none
-// what a drive is called in a sentence: its service ("SFTP server"); a drive without one is Google Drive
+// cache of one mount (an entry of get_state().mounts): "3.2 GB cached · frees in 1 h 40 min", or "" when there is none
+// what a mount is called in a sentence: its service ("SFTP server"); a mount without one is Google Drive
 const svc=m=>(m&&m.service)||"Google Drive", isGoogle=m=>!m||!m.provider||m.provider==="drive";
 const svcThe=m=>{const s=svc(m); return /\s/.test(s)&&!/^(the |Google)/.test(s)?"the "+s:s};   // in a sentence: "the SFTP server", "Dropbox"
 const svcIn=m=>(isGoogle(m)?"in ":"on ")+svcThe(m);   // "in Google Drive", "on the SFTP server"
@@ -88,7 +88,7 @@ function fmtIn(sec){sec=Math.max(0,sec); if(sec<90)return "about a minute"; cons
 function cacheText(m,timer){if(!hasCache(m))return ""; let t=fmtSize(m.cacheBytes)+" cached";
   if(timer&&m.cacheFreesAt&&!m.cacheWaiting){const left=m.cacheFreesAt-Date.now()/1000; if(left>0)t+=" · frees in "+fmtIn(left)}
   return t}
-function clearCacheQuestion(m){return `Clear the cache of “${m.name}”?\n\n`+(m.status==="disconnected"?"":"The drive disconnects for a few seconds and connects again by itself. A file you have open from it is interrupted. ")
+function clearCacheQuestion(m){return `Clear the cache of “${m.name}”?\n\n`+(m.status==="disconnected"?"":"The mount disconnects for a few seconds and connects again by itself. A file you have open from it is interrupted. ")
   +"Only the copies on this Mac are deleted. Nothing "+svcIn(m)+" changes."}
 function saved(text){let s=$("jm-saved");
   if(!s){s=el("div");s.id="jm-saved";document.body.appendChild(s)}

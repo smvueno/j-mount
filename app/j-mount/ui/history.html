@@ -35,7 +35,7 @@ document.addEventListener("contextmenu",ev=>{const row=ev.target.closest(".h[dat
   const e=all[+row.dataset.i], full=(e.mountDir?e.mountDir+"/":"")+e.name;
   showMenu(ev,[["Show in Finder",()=>reveal(e)],
     ["Copy full path",()=>{invoke("copy_text",{text:full});saved("Full path copied")}],
-    ["Copy path in Drive",()=>{invoke("copy_text",{text:e.name});saved("Drive path copied")}]])});
+    ["Copy path",()=>{invoke("copy_text",{text:e.name});saved("Path copied")}]])});
 $("seg").querySelectorAll("span").forEach(s=>s.onclick=()=>{f=s.dataset.f;$("seg").querySelectorAll("span").forEach(x=>x.classList.toggle("on",x===s));render()});
 $("q").oninput=render;
 $("clear").onclick=async()=>{if(await jmConfirm("Clear the whole history list? (Your files are not affected.)",{ok:"Clear history"})){await invoke("clear_history");all=[];render();saved("History cleared")}};

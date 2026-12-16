@@ -39,6 +39,7 @@ up() {
   # NETCUT=1 → route this rclone through a local proxy on NETCUT_PORT (private safety tests: simulated connection drops)
   if [ "${NETCUT:-0}" = 1 ]; then export HTTPS_PROXY="http://127.0.0.1:${NETCUT_PORT:-18080}"; echo "($m via netcut proxy)"; fi
   local vol="GDrive-$(method_name "$m")"
+  export JM_NFS_MNTFROM="J-MOUNT:/${dir##*/}"   # its own name, as supervise.sh (docs/rclone-build.md)
   # shellcheck disable=SC2046
   case "$m" in
     A) nohup "$RCLONE" nfsmount "$REMOTE" "$dir" "${VFS_ARGS[@]}" ${EXTRA_FLAGS:-} --volname "$vol" \

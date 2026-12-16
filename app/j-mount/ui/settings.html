@@ -1,8 +1,8 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Drive settings</title><link rel="stylesheet" href="app.css"></head><body>
-<h1 id="title">Drive settings</h1><div class="hint" id="where"></div>
+<!doctype html><html><head><meta charset="utf-8"><title>Mount settings</title><link rel="stylesheet" href="app.css"></head><body>
+<h1 id="title">Mount settings</h1><div class="hint" id="where"></div>
 <h2>General</h2><div class="card">
  <div class="f wide"><label>Name</label><input type="text" id="name"></div>
- <div class="f"><label>Connect at login<small>Connect this drive automatically</small></label><input type="checkbox" id="connectAtLogin"></div>
+ <div class="f"><label>Connect at login<small>Connect this mount automatically</small></label><input type="checkbox" id="connectAtLogin"></div>
  <div class="f"><label>Only connect over VPN<small>Pauses when no VPN is active, resumes when it is</small></label><input type="checkbox" id="requireVpn"></div>
  <div class="f"><label>Read-only<small id="roHint">Browse and download only, never change Google Drive</small></label><input type="checkbox" id="readOnly"></div>
 </div>
@@ -21,15 +21,15 @@
 </div></details>
 <h2>More</h2><div class="card">
  <div class="f nav" id="tpl"><label>Upload templates</label></div>
- <div class="f nav danger" id="rm"><label>Remove drive…</label></div>
+ <div class="f nav danger" id="rm"><label>Remove mount…</label></div>
 </div>
-<div class="hint foot">Changes are saved as you make them. Everything except the name applies the next time the drive connects.</div>
+<div class="hint foot">Changes are saved as you make them. Everything except the name applies the next time the mount connects.</div>
 <script>window.JM_WAIT=true</script><script src="app.js"></script><script>
 const id=new URLSearchParams(location.search).get("id"), keys=["cacheMaxGB","cacheMaxHours","minFreeGB","readOnly","connectAtLogin","requireVpn","extraFlags"];
 let cur=null, last="", chain=Promise.resolve(), t;
 invoke("get_mount",{id}).then(m=>{cur=m;$("title").textContent=m.name;$("where").textContent=svc(m);$("roHint").textContent="Browse and download only, never change "+svcThe(m);$("name").value=m.name;$("dir").textContent=m.dir;
   keys.forEach(k=>{const e=$(k);e.type==="checkbox"?e.checked=!!m.settings[k]:e.value=m.settings[k]??""});last=JSON.stringify(read());jmReady();loadPlace()});
-// a server drive shows where it connects, and can change it; the window asks again when it is back in front (the change window saved)
+// a server mount shows where it connects, and can change it; the window asks again when it is back in front (the change window saved)
 const placeText=i=>{const p=i.params; return i.kind==="webdav"?p.url:`${p.user}@${p.host}:${p.port}/${i.kind==="smb"?p.share+(i.folder?"/"+i.folder:""):i.folder}`};
 function loadPlace(){if(!cur||isGoogle(cur))return; invoke("conn_info",{id}).then(i=>{$("place").textContent=placeText(i);$("connh").hidden=$("connc").hidden=false;fit()}).catch(()=>{})}
 $("chg").onclick=()=>openWin("add","edit="+id); window.addEventListener("focus",loadPlace);

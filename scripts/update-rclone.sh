@@ -29,6 +29,8 @@ if [ "$1" != --finish ]; then
 fi
 cd "$SRC"
 go test ./cmd/serve/nfs/ || stop "The tests (rclone's NFS tests and ours) fail on $NEW."
+go test ./vfs/ -run '^TestJM' || stop "Our file-id tests fail on $NEW."
+go test ./cmd/nfsmount/ -run '^TestJM' || stop "Our named-mount tests fail on $NEW."   # not rclone's own: it mounts for real
 
 git diff HEAD > "$PATCH"      # HEAD is the new release; our own files are untracked, so they are not in here
 (cd "$NEWFILES" && find . -type f) | while read -r f; do cp "$f" "$NEWFILES/$f"; done

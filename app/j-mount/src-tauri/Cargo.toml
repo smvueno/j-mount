@@ -1,12 +1,13 @@
 [package]
 name = "j-mount"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 license-file = "../../../LICENSE"
 authors = ["Jens Madsen"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }

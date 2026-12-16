@@ -4,27 +4,27 @@
 
 <h1 align="center">J-MOUNT</h1>
 
-<p align="center"><b>Your cloud drives and servers in Finder, and in your AI's hands.</b><br>
+<p align="center"><b>Your cloud storage and servers as mounts in Finder, and in your AI's hands.</b><br>
 Google Drive, SFTP, FTP, WebDAV and Windows shares as normal folders on your Mac. Light, no kernel extension, built on rclone.
-Then let Claude or any AI agent add drives, upload and share for you. Safely.</p>
+Then let Claude or any AI agent add mounts, upload and share for you. Safely.</p>
 
 <p align="center">
   <a href="https://github.com/smvueno/j-mount/releases/latest"><b>Download</b></a> ·
   <a href="https://smvueno.github.io/j-mount/">Web page</a> ·
-  <a href="#for-your-ai-hand-it-your-drives">Connect your AI</a> ·
+  <a href="#for-your-ai-hand-it-your-mounts">Connect your AI</a> ·
   <a href="#security">Security</a> ·
   <a href="#support-the-project">Support</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/promo/hero.gif" width="860" alt="The J-MOUNT panel drops down from the macOS menu bar: drives with switches, files moving, a drive switched on.">
+  <img src="docs/screenshots/promo/hero.gif" width="860" alt="The J-MOUNT panel drops down from the macOS menu bar: mounts with switches, files moving, a mount switched on.">
 </p>
 
 <p align="center">
   <a href="https://ko-fi.com/jensmadsen"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
 </p>
 
-## For you: your drives, right in Finder
+## For you: your mounts, right in Finder
 
 J-MOUNT is a small menu-bar app for macOS. It puts Google Drive, SFTP, FTP, WebDAV and Windows shares (SMB)
 in Finder as normal folders, under `~/Mounts`. Files are downloaded when you open them and uploaded when you
@@ -37,15 +37,15 @@ copy them in. Free to use and share. Apple Silicon, macOS 15 tested.
 
 <table>
 <tr>
-<td width="33%"><img src="docs/screenshots/promo/add-drive.gif" alt="The Add drive window: choose SFTP, fill in the server, connect, and the drive appears in the panel."><br><sub><b>Add a drive</b> in a minute. The connection is tested first.</sub></td>
+<td width="33%"><img src="docs/screenshots/promo/add-drive.gif" alt="The Add mount window: choose SFTP, fill in the server, connect, and the mount appears in the panel."><br><sub><b>Add a mount</b> in a minute. The connection is tested first.</sub></td>
 <td width="33%"><img src="docs/screenshots/promo/templates.gif" alt="The upload templates window builds a path of folders from name parts such as Clients, Year and Session name."><br><sub><b>Upload templates</b> build the folders for you.</sub></td>
-<td width="33%"><img src="docs/screenshots/promo/finder-share.gif" alt="A Finder window of a mounted drive. Right-click a folder, choose J-MOUNT, Copy link."><br><sub><b>Right-click in Finder</b> to copy a link or share.</sub></td>
+<td width="33%"><img src="docs/screenshots/promo/finder-share.gif" alt="A Finder window of a connected mount. Right-click a folder, choose J-MOUNT, Copy link."><br><sub><b>Right-click in Finder</b> to copy a link or share.</sub></td>
 </tr>
 </table>
 
-## For your AI: hand it your drives
+## For your AI: hand it your mounts
 
-J-MOUNT has a built-in local MCP server. Tell an AI agent what you want in plain words: it can add and connect drives,
+J-MOUNT has a built-in local MCP server. Tell an AI agent what you want in plain words: it can add and connect mounts,
 upload with your templates, make share links and read the status and logs. I tested it with Claude Code. Any MCP
 client that can start a local program should work. Connect Claude Code once:
 
@@ -63,13 +63,13 @@ switch it on in App settings. Details: [docs/ai-tool.md](docs/ai-tool.md).
 ## You stay in control
 
 - **Passwords stay with you.** If you let J-MOUNT ask, you type them in its own window and the AI only learns that a password is kept.
-- **It asks before risky things.** Sharing with new people, links past your daily limit, pointing a drive somewhere else. In Ask mode it also asks before adding or removing a drive, uploading or clearing a cache.
+- **It asks before risky things.** Sharing with new people, links past your daily limit, pointing a mount somewhere else. In Ask mode it also asks before adding or removing a mount, uploading or clearing a cache.
 - **Only on your Mac.** The AI reaches J-MOUNT through a local socket, not a network port. No cloud, no account. Off until you switch it on.
-- **Everything is logged.** You see what each AI did, when, and what you allowed. J-MOUNT's AI tools have no delete command. Your drives are normal folders, so an AI that can run Terminal commands could still delete files there, like anywhere on your Mac.
+- **Everything is logged.** You see what each AI did, when, and what you allowed. J-MOUNT's AI tools have no delete command. Your mounts are normal folders, so an AI that can run Terminal commands could still delete files there, like anywhere on your Mac.
 - Away from the Mac? A question waits in the panel for 24 hours.
 
 <p align="center">
-  <img src="docs/screenshots/promo/control.gif" width="640" alt="J-MOUNT asks whether an AI agent may add a drive, opens its own password window, and lists the question in the panel as waiting for you.">
+  <img src="docs/screenshots/promo/control.gif" width="640" alt="J-MOUNT asks whether an AI agent may add a mount, opens its own password window, and lists the question in the panel as waiting for you.">
 </p>
 
 ## Made by Jens Madsen
@@ -107,9 +107,9 @@ no kernel extension, no macFUSE and no FUSE-T.
   folders and tell me what you see.
 - **It connects things Finder cannot.** Finder has no SFTP, cannot write over FTP, and has no Google Drive without
   Google's app. Here they are all normal folders, side by side.
-- **You are in control of the cache.** You see how much each drive keeps on your Mac, you set the limit and how long
+- **You are in control of the cache.** You see how much each mount keeps on your Mac, you set the limit and how long
   unused files stay, and you can clear it with one click.
-- **It is light.** The app uses about 70 MB of memory, and each mounted Google Drive runs its own rclone (about 60 to 300 MB). With three drives mounted and nothing happening, everything used under 3% of one CPU core. Measured on my MacBook Pro (M1 Pro, macOS 15.7) with J-MOUNT 0.1.5, December 2026. Your numbers will differ.
+- **It is light.** The app uses about 70 MB of memory, and each mounted Google Drive runs its own rclone (about 60 to 300 MB). With three mounts connected and nothing happening, everything used under 3% of one CPU core. Measured on my MacBook Pro (M1 Pro, macOS 15.7) with J-MOUNT 0.1.5, December 2026. Your numbers will differ.
 
 ## Why I made it
 
@@ -121,40 +121,43 @@ mostly for myself, and now I share it.
 
 ## What it does today
 
-- **Drives in Finder.** Google Drive, SFTP, FTP, WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares
+- **Mounts in Finder.** Google Drive, SFTP, FTP, WebDAV (Nextcloud, ownCloud, SharePoint) and Windows shares
   (SMB). Add one from the "+" button in the panel.
-- **Menu-bar panel.** Every drive with an on/off switch, and what is uploading or waiting, with progress and
+- **Menu-bar panel.** Every mount with an on/off switch, and what is uploading or waiting, with progress and
   time left. A history of past transfers is one click away.
-- **Drives stay up.** The drives run in their own background processes. If you quit or restart J-MOUNT, or it
-  crashes, the drives stay connected (you can change this in Settings).
+- **Mounts stay up.** The mounts run in their own background processes. If you quit or restart J-MOUNT, or it
+  crashes, the mounts stay connected (you can change this in Settings).
 - **A cache with a limit.** Files are cached on your Mac only as long as you set: a maximum size, a number of
   hours unused, and a minimum of free disk space. "Clear cache" refuses to run while any file has not yet reached
-  the drive.
+  the mount.
 - **Right-click menu in Finder.** On Google Drive: share with named people, copy a link, open in the browser. On
-  other services that can make links: copy a link. Everywhere: create a shortcut, copy the folder path, reload.
+  other services that can make links: copy a link. Everywhere: create a shortcut, copy the path inside the mount, reload.
+- **Tidy in Finder.** Under Locations, one "J-MOUNT" entry holds all your mounts. Drag a mount into Favorites and
+  it keeps its own place: hidden while the mount is off, back when it is on, and it follows a rename. Eject in Finder
+  switches the mount off.
 - **Upload with a template.** Choose a folder or some files, pick a template, and J-MOUNT builds the folders on
-  the drive for you from names, dates and parts of the name. Files can be sorted by type, capture date or camera.
+  the mount for you from names, dates and parts of the name. Files can be sorted by type, capture date or camera.
   You can preview first. This is made for photographers and is the part I have tested least in the real app.
-- **J-MOUNT shortcuts.** Small shortcut files that open a place on a drive. Unlike Finder aliases they do not
-  freeze Finder when a drive is off.
+- **J-MOUNT shortcuts.** Small shortcut files that open a place on a mount. Unlike Finder aliases they do not
+  freeze Finder when a mount is off.
 - **Junk-file blocker.** `.DS_Store`, `._` files, `Thumbs.db` and `desktop.ini` are removed from the upload queue (a setting, on by default).
-- **Options per drive.** Read-only, connect at login, connect only over VPN, speed limit, cache size.
+- **Options per mount.** Read-only, connect at login, connect only over VPN, speed limit, cache size.
 - **Keychain safe.** Your saved sign-ins are encrypted. See [Security](#security).
-- **AI access (off by default).** An AI program on your Mac, such as Claude Code, can set up and check drives through a
+- **AI access (off by default).** An AI program on your Mac, such as Claude Code, can set up and check mounts through a
   local door with three levels you choose. See [docs/ai-tool.md](docs/ai-tool.md).
 
 ## Status
 
 > **Work in progress, usable today. I use it every day.**
 >
-> - It is an early public preview, version 0.1.7.
+> - It is an early public preview, version 0.1.8.
 > - Apple Silicon only. I have tested on macOS 15 (Sequoia) only. The app is set to need macOS 14 or newer, but I
 >   have not tried 14 or 26.
 > - It is not notarized by Apple, so macOS asks you once to allow it. See below.
 > - There is no automatic update. You download a new version yourself.
 > - It is mostly vibe-coded with Claude: most of the code was written by an AI and directed by me. See [Credits](#credits).
 > - Be careful with files you cannot afford to lose, as with any new tool. J-MOUNT refuses to clear a cache or remove a
->   drive while files wait to upload. But it is young.
+>   mount while files wait to upload. But it is young.
 
 ## Download and first start
 
@@ -166,10 +169,10 @@ mostly for myself, and now I share it.
    next to J-MOUNT. Confirm. You only do this once.
 4. J-MOUNT lives in the menu bar (the cloud icon). A setup guide lists the one-time steps and ticks each one off.
 5. **Turn on the Finder extension.** In System Settings, find Extensions and switch on **J-MOUNT Finder**. This
-   gives you the J-MOUNT entry when you right-click inside a drive. The setup guide has a button for it.
-6. Add your first drive with the "+" button. For Google Drive, read the next section first.
+   gives you the J-MOUNT entry when you right-click inside a mount. The setup guide has a button for it.
+6. Add your first mount with the "+" button. For Google Drive, read the next section first.
 
-If a drive is on your own network (a NAS, for example), macOS may ask whether J-MOUNT may find devices on the
+If a mount is on your own network (a NAS, for example), macOS may ask whether J-MOUNT may find devices on the
 local network. Say yes. The question names rclone, because rclone makes the connection.
 
 ## Bring your own keys
@@ -179,7 +182,7 @@ J-MOUNT has no server and no account. Nothing you do is sent to me or anywhere e
 - **Google Drive** needs your own Google OAuth client ID and secret. Google limits how many people can share one,
   and a shared key would also be shared trouble. Making one takes about ten minutes and is free. Follow
   rclone's guide: <https://rclone.org/drive/#making-your-own-client-id>. Then paste the two values into J-MOUNT's
-  "Google sign-in key" window (it opens from the setup guide or when you add a Google drive). You sign in with
+  "Google sign-in key" window (it opens from the setup guide or when you add a Google Drive mount). You sign in with
   Google in your browser as usual. Set your Google app to published ("In production"), otherwise Google's
   sign-in expires after a week. Expect Google's "unverified app" screen once when you sign in.
 - **SFTP, FTP, WebDAV and Windows shares** use your own account details: server, user name, and a password or
@@ -191,18 +194,18 @@ What J-MOUNT does:
 
 - **Sign-ins are encrypted at rest.** J-MOUNT turns on rclone's own config encryption. The key lives in your
   macOS login Keychain, in an item called `j-mount-sign-ins`. A new install does this at the first sign-in. If you
-  already had drives, switch it on in Settings > Sign-ins > "Protect now…".
+  already had mounts, switch it on in Settings > Sign-ins > "Protect now…".
 - **Secrets are not passed as program arguments.** Passwords and keys are given to rclone through a short-lived
   local control channel or through the environment, so they do not show up in a process list.
 - **rclone's control interface is password-protected** and listens on your Mac only.
-- **SFTP remembers the server's identity** per drive.
+- **SFTP remembers the server's identity** per mount.
 - **Uninstall never touches your cloud files**, and refuses while uploads are waiting.
 
 Honest limits:
 
 - If the Keychain safe is not switched on, sign-ins are only scrambled (rclone's standard hiding), not encrypted.
 - The cache holds file contents unencrypted on your disk. If that matters to you, FileVault protects it.
-- The local NFS server that serves each drive listens on `127.0.0.1` without a password. On a Mac with several
+- The local NFS server that serves each mount listens on `127.0.0.1` without a password. On a Mac with several
   users, another user could in principle reach it.
 - Google Drive access uses the full `drive` permission, which browsing and sharing need.
 - The app is signed ad hoc, not with an Apple Developer ID, and it has not had an outside security review.
@@ -218,7 +221,7 @@ You need an Apple Silicon Mac and:
 - Node.js (the build runs `npx @tauri-apps/cli@2`)
 - Go (`brew install go`). The build makes J-MOUNT's own rclone from the official source plus one small change,
   see [docs/rclone-build.md](docs/rclone-build.md). To use a binary you already have instead, set `JM_RCLONE_SRC`
-  to its path (with an official rclone, apps cannot export to a drive).
+  to its path (with an official rclone, apps cannot export to a mount).
 
 Then:
 

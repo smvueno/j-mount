@@ -2,7 +2,7 @@
 //!
 //! One entry point, `run(name, args)`. Each action has a name, a tier (data), an input shape and a handler that calls the
 //! function the window already calls, so every rule that protects files today (uploads waiting, drive still connected,
-//! files only on this Mac, the fence, same drive twice) stays inside those functions and holds here too.
+//! files only on this Mac, the fence, same mount twice) stays inside those functions and holds here too.
 //!
 //! Answer shape (the protocol): `{"ok":true,"result":…}` or `{"ok":false,"code":"…","error":"one plain sentence"}`.
 //! Codes used here: `unknown_action`, `bad_input`, `refused`, `failed`.
@@ -10,7 +10,7 @@
 //! Tiers (data in the table): `read` answers, `run` does it, `confirm` may ask the user. Whether a call asks NOW depends
 //! on the AI access level and on the arguments (`effective_tier`, section 9 of the plan):
 //! - both levels ask for: giving access or making public (`share.change`), a public link (`link.get` off Google),
-//!   changing where a drive points or its password/key (`drive.change`), replacing the Google key (`key.google.set`);
+//!   changing where a mount points or its password/key (`drive.change`), replacing the Google key (`key.google.set`);
 //! - level "ask" also asks for: `drive.add`, `drive.add_google`, `drive.remove`, `drive.clear_cache`, `upload.start`,
 //!   `template.delete`, `history.clear` (`ASK_LEVEL`);
 //! - taking access away never asks; `aiAccess` may only be set to "off" here, and that never asks.
@@ -49,51 +49,51 @@ struct Action { name: &'static str, tier: Tier, desc: &'static str, input: &'sta
 fn block<F: Future>(fut: F) -> F::Output { tauri::async_runtime::block_on(fut) }
 
 // ---------- the table ----------
-const ID: Field = f("id", Ty::Str, true, "Drive id, as listed by drive.list");
-const PATH: Field = f("path", Ty::Str, true, "Absolute path of an item inside a connected J-MOUNT drive");
-const NAME: Field = f("name", Ty::Str, true, "Drive name (shown in Finder; the drive's folder follows it)");
+const ID: Field = f("id", Ty::Str, true, "Mount id, as listed by drive.list");
+const PATH: Field = f("path", Ty::Str, true, "Absolute path of an item inside a connected J-MOUNT mount");
+const NAME: Field = f("name", Ty::Str, true, "Mount name (shown in Finder; the mount's folder follows it)");
 const KIND: Field = f("type", Ty::Str, true, "Server type: sftp, ftp, webdav or smb");
 const PARAMS: Field = f("params", Ty::Obj, true, "Connection details for the type: host, port, user, key_file (sftp), tls (ftp), url, vendor (webdav), share, domain (smb). No passwords here: they go in secrets");
 /// How an AI hands over a password. The default it is told to use: from a file or from the user (user decision 2026-12-14).
 const SECRETS: Field = f("secrets", Ty::Obj, false, "Passwords, by field: pass (all types), key_file_pass (sftp, the key file's password). Each is one of {\"from\":\"user\"} (J-MOUNT asks the user in its own window; you never see it; answer comes after job.wait), {\"from\":\"file\",\"path\":\"/abs/path\",\"delete\":true} (a file only you can read, mode 600, in /tmp or $TMPDIR; no other place is read) or {\"from\":\"value\",\"value\":\"…\"} (only when the user gave you the password for this; prefer user or file)");
-const FOLDER: Field = f("folder", Ty::Str, false, "Folder inside the server to use as the drive's top (default: the top)");
+const FOLDER: Field = f("folder", Ty::Str, false, "Folder inside the server to use as the mount's top (default: the top)");
 
 static TABLE: &[Action] = &[
     // status and read
-    Action { name: "status", tier: Tier::Read, desc: "Drives with connection state, uploads running/waiting, errors, cache line, AI access and Keychain-safe state", input: &[], handler: status },
-    Action { name: "drive.list", tier: Tier::Read, desc: "All drives: id, name, type, what it can do, folder, settings (no sign-in data)", input: &[], handler: drive_list },
-    Action { name: "drive.get", tier: Tier::Read, desc: "One drive: name, type, what it can do, folder, settings", input: &[ID], handler: drive_get },
-    Action { name: "drive.connection", tier: Tier::Read, desc: "Server details of a server drive: host, user, folder; whether a password is kept (never the password)", input: &[ID], handler: drive_connection },
-    Action { name: "setup.status", tier: Tier::Read, desc: "What is still missing on this Mac (Google key, Finder extension, drives, volume access)", input: &[], handler: setup_status },
+    Action { name: "status", tier: Tier::Read, desc: "Mounts with connection state, uploads running/waiting, errors, cache line, AI access and Keychain-safe state", input: &[], handler: status },
+    Action { name: "drive.list", tier: Tier::Read, desc: "All mounts: id, name, type, what it can do, folder, settings (no sign-in data)", input: &[], handler: drive_list },
+    Action { name: "drive.get", tier: Tier::Read, desc: "One mount: name, type, what it can do, folder, settings", input: &[ID], handler: drive_get },
+    Action { name: "drive.connection", tier: Tier::Read, desc: "Server details of a server mount: host, user, folder; whether a password is kept (never the password)", input: &[ID], handler: drive_connection },
+    Action { name: "setup.status", tier: Tier::Read, desc: "What is still missing on this Mac (Google key, Finder extension, mounts, volume access)", input: &[], handler: setup_status },
     Action { name: "job.wait", tier: Tier::Read, desc: "Wait for a job that waits for the user (up to 50 seconds)", input: &[f("job", Ty::Str, true, "Job id"), f("seconds", Ty::Num, false, "How long to wait, at most 50")], handler: job_wait },
     Action { name: "actions.list", tier: Tier::Read, desc: "Every action with its input shape and tier", input: &[], handler: actions_list },
-    Action { name: "logs.read", tier: Tier::Read, desc: "Read the end of a log, newest last, to find out why a drive misbehaves. kind \"drive\" (default, needs id): the drive's rclone log (transfers, listing errors, rate limits, 403/404, cache). kind \"connection\" (needs id): the drive's supervisor log (connect, disconnect, restarts, network or VPN waits, local-network blocks). kind \"ai\": the log of what AI programs asked J-MOUNT to do (no id). Answers {lines: [...]} with the last matching lines (default 100, at most 500; each line cut at 2000 characters); an empty list when there is no log yet. contains: only lines with this text (case-insensitive), e.g. \"error\" or a file name. Passwords, tokens and secrets are replaced by [secret]", input: &[f("id", Ty::Str, false, "Drive id, as listed by drive.list (kinds drive and connection)"), f("kind", Ty::Str, false, "drive (default), connection or ai"), f("lines", Ty::Num, false, "How many lines, 1 to 500 (default 100)"), f("contains", Ty::Str, false, "Only lines containing this text, case-insensitive")], handler: logs_read },
+    Action { name: "logs.read", tier: Tier::Read, desc: "Read the end of a log, newest last, to find out why a mount misbehaves. kind \"drive\" (default, needs id): the mount's rclone log (transfers, listing errors, rate limits, 403/404, cache). kind \"connection\" (needs id): the mount's supervisor log (connect, disconnect, restarts, network or VPN waits, local-network blocks). kind \"ai\": the log of what AI programs asked J-MOUNT to do (no id). Answers {lines: [...]} with the last matching lines (default 100, at most 500; each line cut at 2000 characters); an empty list when there is no log yet. contains: only lines with this text (case-insensitive), e.g. \"error\" or a file name. Passwords, tokens and secrets are replaced by [secret]", input: &[f("id", Ty::Str, false, "Mount id, as listed by drive.list (kinds drive and connection)"), f("kind", Ty::Str, false, "drive (default), connection or ai"), f("lines", Ty::Num, false, "How many lines, 1 to 500 (default 100)"), f("contains", Ty::Str, false, "Only lines containing this text, case-insensitive")], handler: logs_read },
     // drives
     Action { name: "drive.test", tier: Tier::Run, desc: "Try a server connection without adding it. Answers the number of top folders, or one sentence on what is wrong", input: &[KIND, PARAMS, FOLDER, SECRETS], handler: drive_test },
-    Action { name: "drive.add", tier: Tier::Confirm, desc: "Add a server drive (the connection is tried first; the same place twice is refused). Answers the new drive's id. Asks the user first when AI access is set to \"ask\".", input: &[NAME, KIND, PARAMS, FOLDER, SECRETS], handler: drive_add },
-    Action { name: "drive.add_google", tier: Tier::Confirm, desc: "Add a Google drive after sign-in. Asks the user first when AI access is set to \"ask\".", input: &[NAME, f("remote", Ty::Str, true, "Sign-in name from signin.google.start"), f("drive", Ty::Str, false, "Shared drive id from google.drives (empty = My Drive)"), f("folder", Ty::Str, false, "Folder id from google.folders (empty = the top of the drive)")], handler: drive_add_google },
-    Action { name: "google.drives", tier: Tier::Read, desc: "After the Google sign-in: My Drive and the shared drives of the account, as {id, name}", input: &[f("remote", Ty::Str, true, "Sign-in name from signin.google.start")], handler: google_drives },
-    Action { name: "google.folders", tier: Tier::Read, desc: "After the Google sign-in: the folders directly inside a drive or folder, as {id, name}", input: &[f("remote", Ty::Str, true, "Sign-in name from signin.google.start"), f("drive", Ty::Str, false, "Shared drive id (empty = My Drive)"), f("folder", Ty::Str, false, "Folder id (empty = the top of the drive)")], handler: google_folders },
-    Action { name: "drive.connect", tier: Tier::Run, desc: "Connect (mount) a drive", input: &[ID], handler: drive_connect },
-    Action { name: "drive.disconnect", tier: Tier::Run, desc: "Disconnect a drive cleanly (uploads stay safe in the cache). Waits until it is off", input: &[ID], handler: drive_disconnect },
-    Action { name: "drive.reload", tier: Tier::Run, desc: "Re-read a connected drive from the cloud now", input: &[ID], handler: drive_reload },
-    Action { name: "drive.rename", tier: Tier::Run, desc: "Rename a drive (its folder follows at the next connect)", input: &[ID, NAME], handler: drive_rename },
-    Action { name: "drive.settings.set", tier: Tier::Run, desc: "Change a drive's settings. Allowed keys: cacheMaxGB, cacheMaxHours, minFreeGB (numbers), readOnly, connectAtLogin, requireVpn (true/false)", input: &[ID, f("settings", Ty::Obj, true, "Only the keys to change")], handler: drive_settings_set },
-    Action { name: "drive.order", tier: Tier::Run, desc: "Put the drives in this order (ids not listed keep their place after the listed ones)", input: &[f("ids", Ty::List, true, "Drive ids in the wanted order")], handler: drive_order },
-    Action { name: "drive.change", tier: Tier::Confirm, desc: "Change a server drive's connection (tried first). Asks the user first when the server, user, folder or key changes or a password is given; a different place then empties the drive's cache (refused while files wait to upload)", input: &[ID, PARAMS, FOLDER, SECRETS], handler: drive_change },
-    Action { name: "drive.clear_cache", tier: Tier::Confirm, desc: "Empty a drive's local cache (refused while files wait to upload). Answers the bytes freed. Asks the user first when AI access is set to \"ask\".", input: &[ID], handler: drive_clear_cache },
-    Action { name: "drive.remove.check", tier: Tier::Read, desc: "What blocks removing a drive: connected, uploads, files only on this Mac, cache size", input: &[ID], handler: drive_remove_check },
-    Action { name: "drive.remove", tier: Tier::Confirm, desc: "Remove a drive from J-MOUNT (never touches the cloud; refused while connected or files wait to upload). Asks the user first when AI access is set to \"ask\".", input: &[ID], handler: drive_remove },
+    Action { name: "drive.add", tier: Tier::Confirm, desc: "Add a server mount (the connection is tried first; the same place twice is refused). Answers the new mount's id. Asks the user first when AI access is set to \"ask\".", input: &[NAME, KIND, PARAMS, FOLDER, SECRETS], handler: drive_add },
+    Action { name: "drive.add_google", tier: Tier::Confirm, desc: "Add a Google Drive mount after sign-in. Asks the user first when AI access is set to \"ask\".", input: &[NAME, f("remote", Ty::Str, true, "Sign-in name from signin.google.start"), f("drive", Ty::Str, false, "Shared drive id from google.drives (empty = My Drive)"), f("folder", Ty::Str, false, "Folder id from google.folders (empty = the top of the mount)")], handler: drive_add_google },
+    Action { name: "google.drives", tier: Tier::Read, desc: "After the Google sign-in: My Drive and the shared drives of the Google account, as {id, name}", input: &[f("remote", Ty::Str, true, "Sign-in name from signin.google.start")], handler: google_drives },
+    Action { name: "google.folders", tier: Tier::Read, desc: "After the Google sign-in: the folders directly inside a Google Drive or folder, as {id, name}", input: &[f("remote", Ty::Str, true, "Sign-in name from signin.google.start"), f("drive", Ty::Str, false, "Shared drive id (empty = My Drive)"), f("folder", Ty::Str, false, "Folder id (empty = the top of the mount)")], handler: google_folders },
+    Action { name: "drive.connect", tier: Tier::Run, desc: "Connect a mount", input: &[ID], handler: drive_connect },
+    Action { name: "drive.disconnect", tier: Tier::Run, desc: "Disconnect a mount cleanly (uploads stay safe in the cache). Waits until it is off", input: &[ID], handler: drive_disconnect },
+    Action { name: "drive.reload", tier: Tier::Run, desc: "Re-read a connected mount from the cloud now", input: &[ID], handler: drive_reload },
+    Action { name: "drive.rename", tier: Tier::Run, desc: "Rename a mount (its folder follows at the next connect)", input: &[ID, NAME], handler: drive_rename },
+    Action { name: "drive.settings.set", tier: Tier::Run, desc: "Change a mount's settings. Allowed keys: cacheMaxGB, cacheMaxHours, minFreeGB (numbers), readOnly, connectAtLogin, requireVpn (true/false)", input: &[ID, f("settings", Ty::Obj, true, "Only the keys to change")], handler: drive_settings_set },
+    Action { name: "drive.order", tier: Tier::Run, desc: "Put the mounts in this order (ids not listed keep their place after the listed ones)", input: &[f("ids", Ty::List, true, "Mount ids in the wanted order")], handler: drive_order },
+    Action { name: "drive.change", tier: Tier::Confirm, desc: "Change a server mount's connection (tried first). Asks the user first when the server, user, folder or key changes or a password is given; a different place then empties the mount's cache (refused while files wait to upload)", input: &[ID, PARAMS, FOLDER, SECRETS], handler: drive_change },
+    Action { name: "drive.clear_cache", tier: Tier::Confirm, desc: "Empty a mount's local cache (refused while files wait to upload). Answers the bytes freed. Asks the user first when AI access is set to \"ask\".", input: &[ID], handler: drive_clear_cache },
+    Action { name: "drive.remove.check", tier: Tier::Read, desc: "What blocks removing a mount: connected, uploads, files only on this Mac, cache size", input: &[ID], handler: drive_remove_check },
+    Action { name: "drive.remove", tier: Tier::Confirm, desc: "Remove a mount from J-MOUNT (never touches the cloud; refused while connected or files wait to upload). Asks the user first when AI access is set to \"ask\".", input: &[ID], handler: drive_remove },
     // sign-ins and keys
     Action { name: "key.google.status", tier: Tier::Read, desc: "Whether a Google sign-in key is set (never the key)", input: &[], handler: key_google_status },
     Action { name: "key.google.set", tier: Tier::Confirm, desc: "Set the Google sign-in key. Replacing a key that is already set asks the user first", input: &[f("client_id", Ty::Str, true, "OAuth client id"), f("client_secret", Ty::Obj, true, "OAuth client secret, as a secret: {\"from\":\"user\"}, {\"from\":\"file\",\"path\":…} or {\"from\":\"value\",\"value\":…} (prefer user or file)")], handler: key_google_set },
     Action { name: "signin.google.start", tier: Tier::Run, desc: "Start the Google sign-in: the browser opens and the user picks the account (the answer waits as waiting_user; use job.wait). Needs the key from key.google.set. Answers {remote, account}", input: &[], handler: signin_google_start },
-    Action { name: "signin.cancel", tier: Tier::Run, desc: "Cancel a sign-in that waits for the browser, and throw away a finished one no drive uses", input: &[f("remote", Ty::Str, false, "Sign-in name from signin.google.start, when it already finished")], handler: signin_cancel },
+    Action { name: "signin.cancel", tier: Tier::Run, desc: "Cancel a sign-in that waits for the browser, and throw away a finished one no mount uses", input: &[f("remote", Ty::Str, false, "Sign-in name from signin.google.start, when it already finished")], handler: signin_cancel },
     // settings
     Action { name: "settings.get", tier: Tier::Read, desc: "App settings that AI access may read", input: &[], handler: settings_get },
     Action { name: "settings.set", tier: Tier::Run, desc: "Change app settings. Allowed keys: notifications, vpnOnlyAll, blockJunk, keepMountsOnQuit (true/false), bwLimitMB (number), aiAccess (only \"off\": turns AI access off at once; only the user turns it on)", input: &[f("settings", Ty::Obj, true, "Only the keys to change")], handler: settings_set },
     // templates and uploads
-    Action { name: "template.list", tier: Tier::Read, desc: "Upload templates, name parts and the drives they can use", input: &[], handler: template_list },
+    Action { name: "template.list", tier: Tier::Read, desc: "Upload templates, name parts and the mounts they can use", input: &[], handler: template_list },
     Action { name: "template.save", tier: Tier::Run, desc: "Save an upload template (a new one without id, or replace one with its id). Answers the id", input: &[f("template", Ty::Obj, true, "The template as template.list shows it")], handler: template_save },
     Action { name: "template.delete", tier: Tier::Confirm, desc: "Delete an upload template (J-MOUNT keeps a copy for 30 days). Asks the user first when AI access is set to \"ask\".", input: &[f("id", Ty::Str, true, "Template id")], handler: template_delete },
     Action { name: "template.try", tier: Tier::Read, desc: "Show where each file of a local folder would go with a template (changes nothing)", input: &[f("template", Ty::Obj, true, "The template"), PATH_LOCAL], handler: template_try },
@@ -101,9 +101,9 @@ static TABLE: &[Action] = &[
     Action { name: "upload.start", tier: Tier::Confirm, desc: "Start an upload with a saved template. Asks the user first when AI access is set to \"ask\".", input: &[PATH_LOCAL, f("template", Ty::Str, true, "Template id"), f("items", Ty::List, false, "Names of the selected items inside the folder")], handler: upload_start },
     Action { name: "upload.cancel", tier: Tier::Run, desc: "Cancel the running upload", input: &[], handler: upload_cancel },
     // share, links, shortcuts
-    Action { name: "share.info", tier: Tier::Read, desc: "Who can see an item on a Google drive", input: &[PATH], handler: share_info },
-    Action { name: "share.change", tier: Tier::Confirm, desc: "Change who can see an item on a Google drive. action: public, add, role, remove, limit, unlimit. At level trusted: adding a person on the user’s approved list, or a view-only “anyone with the link” share (up to the user’s daily limit), runs at once; any other giving of access (a new person, edit rights, past the limit) asks the user first. At level ask every giving of access asks. Taking access away never asks. To hand the user a link: share.change public reader, then link.get", input: &[PATH, f("action", Ty::Str, true, "public, add, role, remove, limit or unlimit"), f("email", Ty::Str, false, "Person to add"), f("role", Ty::Str, false, "reader, commenter or writer"), f("perm_id", Ty::Str, false, "Permission id from share.info (role, remove)"), f("notify", Ty::Bool, false, "Send the person an email (add)"), f("message", Ty::Str, false, "Text of that email"), f("target", Ty::Str, false, "Where an inherited permission lives (from share.info)")], handler: share_change },
-    Action { name: "link.get", tier: Tier::Confirm, desc: "A link to an item. Google drives: the item's own link, changes nothing, never asks. Other types: makes a public link, which asks the user first", input: &[PATH], handler: link_get },
+    Action { name: "share.info", tier: Tier::Read, desc: "Who can see an item on Google Drive", input: &[PATH], handler: share_info },
+    Action { name: "share.change", tier: Tier::Confirm, desc: "Change who can see an item on Google Drive. action: public, add, role, remove, limit, unlimit. At level trusted: adding a person on the user’s approved list, or a view-only “anyone with the link” share (up to the user’s daily limit), runs at once; any other giving of access (a new person, edit rights, past the limit) asks the user first. At level ask every giving of access asks. Taking access away never asks. To hand the user a link: share.change public reader, then link.get", input: &[PATH, f("action", Ty::Str, true, "public, add, role, remove, limit or unlimit"), f("email", Ty::Str, false, "Person to add"), f("role", Ty::Str, false, "reader, commenter or writer"), f("perm_id", Ty::Str, false, "Permission id from share.info (role, remove)"), f("notify", Ty::Bool, false, "Send the person an email (add)"), f("message", Ty::Str, false, "Text of that email"), f("target", Ty::Str, false, "Where an inherited permission lives (from share.info)")], handler: share_change },
+    Action { name: "link.get", tier: Tier::Confirm, desc: "A link to an item. Google Drive mounts: the item's own link, changes nothing, never asks. Other types: makes a public link, which asks the user first", input: &[PATH], handler: link_get },
     Action { name: "shortcut.create", tier: Tier::Run, desc: "Make a J-MOUNT shortcut to an item on the Desktop", input: &[PATH], handler: shortcut_create },
     // history
     Action { name: "history.list", tier: Tier::Read, desc: "Finished transfers and deletions, newest first", input: &[f("limit", Ty::Num, false, "How many (default 50, at most 500)")], handler: history_list },
@@ -172,7 +172,7 @@ fn count_view_link() {
 /// "can view", "can comment", "can edit" for the notification.
 fn role_words(r: &str) -> &'static str { match r { "commenter" => "can comment", "writer" => "can edit", _ => "can view" } }
 
-/// A password or key given, or a different server, user, folder or key file than the drive has now (from
+/// A password or key given, or a different server, user, folder or key file than the mount has now (from
 /// `conn::conn_info`, which never holds a secret; secrets are never compared). Unknown drive: the handler refuses.
 fn drive_change_asks(args: &Value) -> bool {
     if args["secrets"].as_object().is_some_and(|o| !o.is_empty()) { return true; }
@@ -256,7 +256,7 @@ fn check_input(a: &Action, args: &Value) -> Result<(), E> {
     }
     Ok(())
 }
-/// An absolute path without ".." parts (the rest of the checks, such as "inside a drive", are the reused functions').
+/// An absolute path without ".." parts (the rest of the checks, such as "inside a mount", are the reused functions').
 fn check_path(p: &str) -> Result<(), E> {
     let path = Path::new(p);
     if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir)) { return Err(bad("The path must be absolute and have no \u{201c}..\u{201d} in it.")); }
@@ -269,10 +269,10 @@ fn check_id(s: &str, what: &str) -> Result<(), E> {
 fn s<'a>(args: &'a Value, k: &str) -> &'a str { args[k].as_str().unwrap_or("") }
 fn opt_s(args: &Value, k: &str) -> Option<String> { args[k].as_str().map(String::from) }
 fn items_of(args: &Value) -> Option<Vec<String>> { args["items"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(String::from)).collect()) }
-fn drive_exists(id: &str) -> Result<Value, E> { crate::find(id).ok_or_else(|| bad("There is no drive with this id.")) }
+fn drive_exists(id: &str) -> Result<Value, E> { crate::find(id).ok_or_else(|| bad("There is no mount with this id.")) }
 fn good_name(n: &str) -> Result<String, E> {
     let n = n.trim();
-    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) { return Err(bad("Give the drive a name of up to 100 characters.")); }
+    if n.is_empty() || n.chars().count() > 100 || n.chars().any(char::is_control) { return Err(bad("Give the mount a name of up to 100 characters.")); }
     Ok(n.to_string())
 }
 /// Passwords have their own door (`secrets`): one inside `params` is refused, so it can never slip past the forms.
@@ -386,7 +386,7 @@ fn drive_add(a: &Value) -> R {
     no_passwords_in_params(a)?;
     let name = good_name(s(a, "name"))?;
     let kind = s(a, "type");
-    let purpose = format!("add the drive \u{201c}{}\u{201d} on {}", crate::aichan::plain(&name), place_words(kind, &a["params"]));
+    let purpose = format!("add the mount \u{201c}{}\u{201d} on {}", crate::aichan::plain(&name), place_words(kind, &a["params"]));
     let (params, got) = with_secrets(a, kind, &purpose)?;
     let t = block(conn::conn_test(kind.into(), params, s(a, "folder").into())).map_err(|e| scrub(failed(e), &got))?;
     let remote = t["remote"].as_str().unwrap_or("").to_string();
@@ -395,10 +395,10 @@ fn drive_add(a: &Value) -> R {
     Ok(json!({"id": id}))
 }
 fn dup_or_fail(e: String) -> E {
-    match e.strip_prefix("DUPLICATE:") { Some(n) => refused(format!("This place is already a drive (\u{201c}{n}\u{201d}).")), None => failed(e) }
+    match e.strip_prefix("DUPLICATE:") { Some(n) => refused(format!("This place is already a mount (\u{201c}{n}\u{201d}).")), None => failed(e) }
 }
 fn is_google_signin(r: &str) -> bool { r.strip_prefix("jm-drive").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) }
-/// A sign-in this tool made: `jm-drive<N>`. Anything else (a server drive's remote, a drive of the user's) is not its business.
+/// A sign-in this tool made: `jm-drive<N>`. Anything else (a server mount's remote, a mount of the user's) is not its business.
 fn google_remote(a: &Value) -> Result<String, E> {
     let r = s(a, "remote");
     if !is_google_signin(r) { return Err(bad("That is not a Google sign-in from signin.google.start.")); }
@@ -413,7 +413,7 @@ fn drive_add_google(a: &Value) -> R {
     let name = good_name(s(a, "name"))?;
     let remote = google_remote(a)?;
     // one sign-in, one drive: wizard_create writes the shared drive and folder into the sign-in itself
-    if crate::load_all().iter().any(|m| m["remote"] == remote.as_str()) { return Err(refused("This sign-in is already used by a drive. Start a new sign-in for another drive.")); }
+    if crate::load_all().iter().any(|m| m["remote"] == remote.as_str()) { return Err(refused("This sign-in is already used by a mount. Start a new sign-in for another mount.")); }
     // never `force`: the same place twice is the user's call
     let id = crate::wizard_create(name, remote, s(a, "drive").into(), s(a, "folder").into(), None).map_err(dup_or_fail)?;
     Ok(json!({"id": id}))
@@ -428,7 +428,7 @@ fn drive_rename(a: &Value) -> R {
     Ok(json!({}))
 }
 
-/// The keys a drive's settings may be changed through, with the range of each. `extraFlags` (raw rclone flags) is not one.
+/// The keys a mount's settings may be changed through, with the range of each. `extraFlags` (raw rclone flags) is not one.
 const DRIVE_KEYS: &[(&str, Option<(f64, f64)>)] = &[("cacheMaxGB", Some((1.0, 100000.0))), ("cacheMaxHours", Some((0.0, 100000.0))), ("minFreeGB", Some((0.0, 100000.0))),
     ("readOnly", None), ("connectAtLogin", None), ("requireVpn", None)];
 /// The keys of the app settings. `aiAccess` takes only "off" (check_keys).
@@ -466,12 +466,12 @@ fn drive_order(a: &Value) -> R {
 fn drive_change(a: &Value) -> R {
     no_passwords_in_params(a)?;
     let m = drive_exists(s(a, "id"))?;
-    let purpose = format!("change the connection of the drive \u{201c}{}\u{201d} to {}", crate::aichan::plain(m["name"].as_str().unwrap_or("")), place_words(conn::provider(&m), &a["params"]));
+    let purpose = format!("change the connection of the mount \u{201c}{}\u{201d} to {}", crate::aichan::plain(m["name"].as_str().unwrap_or("")), place_words(conn::provider(&m), &a["params"]));
     let (params, got) = with_secrets(a, conn::provider(&m), &purpose)?;
     // a different place clears the cache: only after the user's yes (the prompt says so)
     match conn::conn_update(s(a, "id").into(), params, s(a, "folder").into(), user_said_yes().then_some(true)) {
         Ok(v) => Ok(v),
-        Err(e) if e == "MOVE" => Err(refused("This is a different place than the drive points at now. Change it in J-MOUNT's Drive settings.")),
+        Err(e) if e == "MOVE" => Err(refused("This is a different place than the mount points at now. Change it in J-MOUNT's Mount settings.")),
         Err(e) => Err(scrub(dup_or_fail(e), &got)),
     }
 }
@@ -583,7 +583,7 @@ fn logs_read(a: &Value) -> R {
     let path = match kind {
         "drive" | "connection" => {
             let id = s(a, "id");
-            if id.is_empty() { return Err(bad("Give the drive's id (from drive.list).")); }
+            if id.is_empty() { return Err(bad("Give the mount's id (from mount.list).")); }
             drive_exists(id)?;
             crate::data_dir().join("logs").join(if kind == "drive" { format!("{id}.log") } else { format!("supervise-{id}.log") })
         }
@@ -788,7 +788,7 @@ pub(crate) mod tests {
         assert_eq!(l.iter().find(|a| a["name"] == "drive.get").unwrap()["input"]["required"], json!(["id"]));
     }
     /// A full round trip in a throwaway HOME: list, rename, settings, order, read-only history, and that the confirm
-    /// tier changes nothing. No Keychain call, no rclone, no drive of the user.
+    /// tier changes nothing. No Keychain call, no rclone, no mount of the user.
     #[test] fn list_rename_order_round_trip() {
         let _g = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("JM_KEYCHAIN_SERVICE", format!("jm-test-{}", std::process::id()));
@@ -847,7 +847,7 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(crate::history_file()).unwrap(), "{\"ts\":1}\n");
         assert_eq!(ok(run("drive.list", &json!({}))).as_array().unwrap().len(), 3);
         assert_eq!(ok(run("history.list", &json!({"limit": 5}))).as_array().unwrap().len(), 1);
-        // a link on a drive that is not Google needs the user as well
+        // a link on a mount that is not Google needs the user as well
         let v = run("link.get", &json!({"path": "/x/Two/f"}));
         assert_eq!(code(&v), "refused", "{v}");
         assert!(v["error"].as_str().unwrap().contains("confirmation"));
@@ -896,7 +896,7 @@ pub(crate) mod tests {
     }
     fn decide(name: &str, args: Value, level: Level) -> Tier { effective_tier(lookup(name).unwrap(), &args, level) }
 
-    /// Level × action (plan section 9). No rclone here: a drive.change whose connection cannot be read counts as a
+    /// Level × action (plan section 9). No rclone here: a mount.change whose connection cannot be read counts as a
     /// different place (asks), which is the safe side; place_differs is tested on its own below.
     #[test] fn place_words_name_the_whole_place() {
         let w = place_words("sftp", &json!({"host": "127.0.0.1", "port": "2300", "user": "u"}));

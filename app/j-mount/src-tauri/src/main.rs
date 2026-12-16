@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;
+mod fav;
 mod aichan;
 mod conn;
 mod names;
@@ -236,7 +237,7 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + (153 * m2 + 2) / 5 + d - 1 - 719468;
     Some(days * 86400 + h * 3600 + mi * 60 + se - off)
 }
-/// One look at a drive's cache folder: (files that have NOT reached Google Drive yet, last time any uploaded file was used).
+/// One look at a mount's cache folder: (files that have NOT reached Google Drive yet, last time any uploaded file was used).
 fn cache_meta(dir: &std::path::Path) -> (u64, i64) {
     let (mut dirty, mut newest) = (0u64, 0i64);
     let mut todo = vec![dir.join("vfsMeta")];
@@ -251,7 +252,7 @@ fn cache_meta(dir: &std::path::Path) -> (u64, i64) {
     }
     (dirty, newest)
 }
-/// Cached files that have NOT reached the drive yet, as paths inside the drive. Read here, not with `grep`: a grep that
+/// Cached files that have NOT reached the mount yet, as paths inside the mount. Read here, not with `grep`: a grep that
 /// cannot run, or a change in how rclone spaces its JSON, would look like "nothing is waiting" and let the cache be deleted.
 /// A file that cannot be read as JSON but says it is waiting counts as waiting.
 fn dirty_files(dir: &std::path::Path) -> Vec<String> {
@@ -270,7 +271,7 @@ fn dirty_files(dir: &std::path::Path) -> Vec<String> {
     out
 }
 static CACHE_INFO: Mutex<Option<HashMap<String, (Instant, (u64, u64, i64))>>> = Mutex::new(None);
-/// (bytes on disk, files not uploaded yet, last use of an uploaded file). Looked up at most every 30 s per drive.
+/// (bytes on disk, files not uploaded yet, last use of an uploaded file). Looked up at most every 30 s per mount.
 fn cache_info(id: &str) -> (u64, u64, i64) {
     if let Some((at, v)) = CACHE_INFO.lock().unwrap().get_or_insert_with(HashMap::new).get(id) { if at.elapsed() < Duration::from_secs(30) { return *v; } }
     let dir = data_dir().join(format!("cache/{id}"));
@@ -282,8 +283,8 @@ fn cache_info(id: &str) -> (u64, u64, i64) {
     v
 }
 fn cache_forget(id: &str) { if let Some(m) = CACHE_INFO.lock().unwrap().as_mut() { m.remove(id); } }
-/// Empty a drive's cache by hand. Refuses while any file has not reached Google Drive. A connected drive is disconnected
-/// cleanly first and connected again afterwards: rclone cannot empty the cache of a drive that is in use.
+/// Empty a mount's cache by hand. Refuses while any file has not reached Google Drive. A connected mount is disconnected
+/// cleanly first and connected again afterwards: rclone cannot empty the cache of a mount that is in use.
 #[tauri::command(async)]
 fn clear_cache(id: String, notify: bool) -> Result<u64, String> {
     let r = clear_cache_now(&id);
@@ -292,18 +293,18 @@ fn clear_cache(id: String, notify: bool) -> Result<u64, String> {
         Err(e) => notify_always("J-MOUNT", e) } }
     r
 }
-/// Disconnect a drive if it is on and wait until its folder is free. Ok(true) when it was on.
+/// Disconnect a mount if it is on and wait until its folder is free. Ok(true) when it was on.
 fn stop_and_wait(id: &str, mdir: &str, then: &str) -> Result<bool, String> {
     let was_on = supervisor_running(id) || is_mounted(mdir);
     if was_on {
         disconnect_wait(id.to_string())?;
         for _ in 0..15 { if !is_mounted(mdir) { break; } thread::sleep(Duration::from_secs(1)); }
-        if is_mounted(mdir) || supervisor_running(id) { return Err(format!("The drive did not disconnect. {then}")); }
+        if is_mounted(mdir) || supervisor_running(id) { return Err(format!("The mount did not disconnect. {then}")); }
     }
     Ok(was_on)
 }
 fn clear_cache_now(id: &str) -> Result<u64, String> {
-    let m = find(id).ok_or("Unknown drive")?;
+    let m = find(id).ok_or("Unknown mount")?;
     let dir = data_dir().join(format!("cache/{id}"));
     let mdir = m["dir"].as_str().unwrap_or("").to_string();
     let service = m["service"].as_str().unwrap_or("Google Drive").to_string();
@@ -312,10 +313,10 @@ fn clear_cache_now(id: &str) -> Result<u64, String> {
     if dirty > 0 { return Err(waiting(dirty)); }
     let was_on = match stop_and_wait(id, &mdir, "The cache was not cleared.") {
         Ok(b) => b,
-        // never leave the drive off because clearing failed (issue #8): connect it again once its supervisor has ended
+        // never leave the mount off because clearing failed (issue #8): connect it again once its supervisor has ended
         Err(e) => { reconnect_when_free(id); return Err(e); }
     };
-    // look again: something may have been saved while the drive was disconnecting
+    // look again: something may have been saved while the mount was disconnecting
     let (dirty, _) = cache_meta(&dir);
     let r = if dirty > 0 { Err(waiting(dirty)) } else {
         cache_forget(id);
@@ -371,7 +372,7 @@ fn snapshot() -> Value {
         let offline = ["dial tcp", "no such host", "proxyconnect", "network is unreachable", "connection refused"].iter().any(|k| last_error.contains(k));
         // switched off and not gone yet: "disconnecting" until the supervisor has ended. Without it the panel showed the drive
         // as on ("connected", then "connecting" while rclone ended) for the seconds a disconnect takes.
-        let stopping = (mounted || sup) && data_dir().join(format!("run/{id}.stop")).exists();
+        let stopping = (mounted || sup) && (data_dir().join(format!("run/{id}.stop")).exists() || ejected(id));
         let status = if stopping { "disconnecting" } else { match (mounted, vfs.is_some(), sup) {
             (true, true, _) if offline && (up + q) > 0 => "offline",
             (true, true, _) => "connected",
@@ -381,11 +382,12 @@ fn snapshot() -> Value {
             _ => "disconnected",
         } };
         t_up += up; t_q += q; t_err += err;
-        // cache: size always (also for a drive that is off); the timer only while rclone runs, because only then it cleans up
+        // cache: size always (also for a mount that is off); the timer only while rclone runs, because only then it cleans up
         let (c_bytes, c_dirty, c_used) = cache_info(id);
         let bytes = dc["bytesUsed"].as_u64().unwrap_or(c_bytes);
         let frees = if mounted && c_used > 0 { c_used + (m["settings"]["cacheMaxHours"].as_f64().unwrap_or(2.0) * 3600.0) as i64 + 60 } else { 0 };
-        ms.push(json!({"id": id, "name": name, "provider": m["provider"], "caps": m["caps"], "service": m["service"], "dir": dir, "status": status,
+        let compat = status == "connected" && compat_mode(&table, dir);
+        ms.push(json!({"id": id, "name": name, "provider": m["provider"], "caps": m["caps"], "service": m["service"], "dir": dir, "status": status, "compat": compat,
                        "uploading": up, "queued": q, "errored": err, "cacheBytes": bytes, "cacheWaiting": c_dirty, "cacheFreesAt": frees, "lastError": last_error}));
     }
     json!({"junkBlocked": JUNK_BLOCKED.load(std::sync::atomic::Ordering::Relaxed), "vpn": vpn_active(), "mounts": ms, "transfers": transfers, "finished": finished, "queued": queued, "totals": {"uploading": t_up, "queued": t_q, "errored": t_err}})
@@ -423,7 +425,7 @@ fn is_temp(path: &str) -> bool {
         || n.rsplit_once("_tmp").is_some_and(|(_, d)| d.len() >= 6 && d.bytes().all(|b| b.is_ascii_digit())))
 }
 /// The history lines for what was noted. A deleted folder is one line with the number of files that were in it.
-/// `still_there` says whether something exists on the drive again: then it was replaced, not deleted.
+/// `still_there` says whether something exists on the mount again: then it was replaced, not deleted.
 fn deletion_lines(id: &str, mount: &str, noted: &str, still_there: impl Fn(&str) -> bool) -> Vec<Value> {
     let all: Vec<Value> = noted.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter(|e| e["name"].as_str().is_some_and(|n| !n.is_empty() && !is_temp(n) && !is_junk(n))).collect();
@@ -462,7 +464,7 @@ fn record_deletions(id: &str, mount: &str, dir: &str) {
     let _ = std::fs::remove_file(&taken);
 }
 
-/// Which of one drive's finished transfers are new history lines, oldest first.
+/// Which of one mount's finished transfers are new history lines, oldest first.
 fn newly_finished(id: &str, mount: &str, done: &[Value], shown: &HashSet<String>, seen: &mut HashSet<String>) -> Vec<Value> {
     let mut out = vec![];
     for t in done {
@@ -506,7 +508,7 @@ fn get_history(limit: usize) -> Value {
 #[tauri::command]
 fn reveal(mount_dir: String, name: String) -> Result<String, String> {
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    if !in_mount_table(&table, &mount_dir) { return Err("This drive is disconnected. Connect it to open the file.".into()); }
+    if !in_mount_table(&table, &mount_dir) { return Err("This mount is disconnected. Connect it to open the file.".into()); }
     let full = PathBuf::from(&mount_dir).join(&name);
     if full.exists() { let _ = Command::new("open").arg("-R").arg(&full).spawn(); return Ok("file".into()); }
     let mut p = full.parent().map(|p| p.to_path_buf());
@@ -544,16 +546,17 @@ fn with_recent(mut s: Value) -> Value {
 fn toggle_mount(id: String, on: bool) -> Result<(), String> {
     let stop = data_dir().join(format!("run/{id}.stop"));
     want(&id, on);
+    fav::kick(); // the drive's sidebar favourite is hidden while it is off (fav.rs)
     if !on {
         std::fs::write(&stop, b"").map_err(|e| e.to_string())?; // graceful; pending uploads stay safe in cache
-        // No supervisor to read the stop file (it ended or was killed while rclone kept the drive mounted): without this
+        // No supervisor to read the stop file (it ended or was killed while rclone kept the mount mounted): without this
         // the switch did nothing. The script disconnects what is left (supervise.sh <id> stop).
         if !supervisor_running(&id) { if let Some(m) = find(&id) { let _ = supervisor_cmd(&id, &m, true).spawn().map(|mut ch| { thread::spawn(move || { let _ = ch.wait(); }); }); } }
         return Ok(());
     }
-    let m = find(&id).ok_or("Unknown drive")?;
+    let m = find(&id).ok_or("Unknown mount")?;
     // switched on again while it is still disconnecting: let the disconnect finish, then connect (removing the stop file
-    // now would leave the old supervisor ending anyway, and the drive off)
+    // now would leave the old supervisor ending anyway, and the mount off)
     if stop.exists() && supervisor_running(&id) { reconnect_when_free(&id); return Ok(()); }
     if needs_vpn(&m) && !vpn_active() { return Ok(()); } // the loop connects it when the VPN comes up
     start_mount(&id, &m)
@@ -571,8 +574,27 @@ fn detach(c: &mut Command) {
     #[cfg(not(unix))]
     let _ = c;
 }
+/// When this Mac started, in seconds since 1970 ("" if unknown).
+fn boot_time() -> String {
+    let mut tv = libc::timeval { tv_sec: 0, tv_usec: 0 };
+    let mut len = std::mem::size_of::<libc::timeval>();
+    let ok = unsafe { libc::sysctlbyname(c"kern.boottime".as_ptr(), &mut tv as *mut _ as *mut libc::c_void, &mut len, std::ptr::null_mut(), 0) } == 0;
+    if ok && tv.tv_sec > 0 { tv.tv_sec.to_string() } else { String::new() }
+}
+/// Was drive `id` ejected in Finder (= switched off by the user) during this boot? supervise.sh writes the boot time
+/// into run/<id>.ejected. A mark from an earlier boot is no eject (macOS unmounts the mounts at logout or restart before
+/// their supervisors end): it is removed, so the mount connects at login as before.
+fn ejected_in(run: &std::path::Path, id: &str, boot: &str) -> bool {
+    let p = run.join(format!("{id}.ejected"));
+    match std::fs::read_to_string(&p) {
+        Ok(c) if !boot.is_empty() && c.trim() == boot => true,
+        Ok(_) => { let _ = std::fs::remove_file(&p); false }
+        Err(_) => false,
+    }
+}
+pub(crate) fn ejected(id: &str) -> bool { ejected_in(&data_dir().join("run"), id, &boot_time()) }
 fn keep_mounts_on_quit() -> bool { app_settings()["keepMountsOnQuit"].as_bool().unwrap_or(true) }
-/// Ask every connected drive to disconnect cleanly and wait until they are gone (pending uploads stay in the cache).
+/// Ask every connected mount to disconnect cleanly and wait until they are gone (pending uploads stay in the cache).
 fn disconnect_all(max_secs: u64) -> bool {
     let ids: Vec<String> = load_all().iter().filter_map(|m| m["id"].as_str().map(String::from)).filter(|id| supervisor_running(id)).collect();
     for id in &ids { want(id, false); let _ = std::fs::write(data_dir().join(format!("run/{id}.stop")), b""); }
@@ -603,12 +625,13 @@ fn start_mount(id: &str, m: &Value) -> Result<(), String> {
     }
     let m = &m;
     let _ = std::fs::remove_file(data_dir().join(format!("run/{id}.stop")));
+    let _ = std::fs::remove_file(data_dir().join(format!("run/{id}.ejected"))); // switched on again after an eject
     if supervisor_running(id) { return Ok(()); }
     if safe::state() == "locked" { return Err("The Keychain entry is missing, so the saved sign-ins cannot be opened.".into()); }
     supervisor_cmd(id, m, false).spawn().map(|mut ch| { STARTED_HERE.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.to_string()); thread::spawn(move || { let _ = ch.wait(); }); }).map_err(|e| e.to_string())
 }
 
-/// The supervisor for drive `id`, detached from the app. `stop`: only disconnect what is left of the drive, then end.
+/// The supervisor for mount `id`, detached from the app. `stop`: only disconnect what is left of the mount, then end.
 fn supervisor_cmd(id: &str, m: &Value, stop: bool) -> Command {
     let mut c = Command::new("bash");
     c.arg(res("scripts/supervise.sh")).arg(id).current_dir(data_dir()).env("EXTRA_FLAGS", extra_flags(m))
@@ -619,7 +642,7 @@ fn supervisor_cmd(id: &str, m: &Value, stop: bool) -> Command {
         c.env("MOUNT_DIR", m["dir"].as_str().unwrap_or("")).env("RC_PORT", m["rc_port"].to_string())
          .env("REMOTE_NAME", m["remote"].as_str().unwrap_or("")).env("MOUNT_TYPE", "nfs")
          .env("EXPECTED_ROOT_FOLDER_ID", m["rootFolderId"].as_str().unwrap_or("")).env("PROVIDER", conn::provider(m));
-        // other services: the drive's own name on the desktop, and no warm-up (a big server tree can take very long)
+        // other services: the mount's own name on the desktop, and no warm-up (a big server tree can take very long)
         if conn::provider(m) != "drive" { c.env("VOLNAME", safe_name(m["name"].as_str().unwrap_or("Drive"))).env("PREWARM", "0"); }
     }
     c
@@ -634,8 +657,8 @@ fn save_mount(id: String, name: String, settings: Value) -> Result<(), String> {
     write_json(&mounts_file(), &json!(all))
 }
 
-/// The order the user dragged the drives into. Only the order changes: every entry is kept as it is, an id that is not
-/// in `ids` (a drive added meanwhile) keeps its place after the ones that are, an unknown id is ignored.
+/// The order the user dragged the mounts into. Only the order changes: every entry is kept as it is, an id that is not
+/// in `ids` (a mount added meanwhile) keeps its place after the ones that are, an unknown id is ignored.
 #[tauri::command]
 fn order_mounts(ids: Vec<String>) -> Result<(), String> {
     let all = load_all();
@@ -648,7 +671,7 @@ fn order_mounts(ids: Vec<String>) -> Result<(), String> {
 /// Everything that decides whether removing a mount is safe. Removal NEVER touches the cloud:
 /// it only edits J-MOUNT's list, removes the EMPTY local mount folder, the local cache and the saved login.
 fn remove_check_inner(id: &str) -> Result<Value, String> {
-    let m = find(id).ok_or("Unknown drive")?;
+    let m = find(id).ok_or("Unknown mount")?;
     let dir = m["dir"].as_str().unwrap_or("").to_string();
     let table = Command::new("mount").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
     let mounted = in_mount_table(&table, &dir);
@@ -672,15 +695,15 @@ fn remove_check_inner(id: &str) -> Result<Value, String> {
 #[tauri::command]
 fn remove_mount(id: String, confirm: String) -> Result<(), String> {
     if confirm != "DELETE" { return Err("Type DELETE to confirm.".into()); }
-    if id == "A" { return Err("The test drive can't be removed.".into()); }
+    if id == "A" { return Err("The test mount can't be removed.".into()); }
     // re-check everything here (never trust the window's last state)
     let c = remove_check_inner(&id)?;
-    if c["connected"].as_bool().unwrap_or(true) { return Err("Disconnect the drive first.".into()); }
+    if c["connected"].as_bool().unwrap_or(true) { return Err("Disconnect the mount first.".into()); }
     if c["uploading"].as_u64().unwrap_or(0) + c["queued"].as_u64().unwrap_or(0) > 0 || c["dirty"].as_u64().unwrap_or(0) > 0 {
-        return Err("Some files haven't been uploaded yet. Connect the drive and let them finish first.".into());
+        return Err("Some files haven't been uploaded yet. Connect the mount and let them finish first.".into());
     }
-    if c["orphans"].as_u64().unwrap_or(0) > 0 { return Err("The drive's folder contains files that exist only on this Mac. Move them somewhere safe first.".into()); }
-    let m = find(&id).ok_or("Unknown drive")?;
+    if c["orphans"].as_u64().unwrap_or(0) > 0 { return Err("The mount's folder contains files that exist only on this Mac. Move them somewhere safe first.".into()); }
+    let m = find(&id).ok_or("Unknown mount")?;
     let dir = PathBuf::from(m["dir"].as_str().unwrap_or(""));
     // 1) forget the mount in J-MOUNT
     let all: Vec<Value> = load_all().into_iter().filter(|x| x["id"] != id.as_str()).collect();
@@ -693,10 +716,11 @@ fn remove_mount(id: String, confirm: String) -> Result<(), String> {
     for f in deletion_files(&id) { let _ = std::fs::remove_file(f); } // a later drive may get the same id
     // 4) remove the saved login unless another mount still uses it (local config only — not the Google account)
     if let Some(r) = m["remote"].as_str() { if r.starts_with("jm-") && !all.iter().any(|x| x["remote"] == r) { conn::forget_remote(r); } }
+    fav::kick(); // forgets its sidebar favourite
     Ok(())
 }
 
-/// Connect drive `id` again as soon as its old supervisor has ended (at most 5 min), unless the user switched it off.
+/// Connect mount `id` again as soon as its old supervisor has ended (at most 5 min), unless the user switched it off.
 fn reconnect_when_free(id: &str) {
     let id = id.to_string();
     want(&id, true);
@@ -875,12 +899,12 @@ fn target_key(remote: &str, drive: &str, folder: &str) -> String {
 /// Never mount the same place twice without an explicit OK (two caches → conflicting writes, duplicates).
 fn dup_check(key: &str, force: Option<bool>) -> Result<(), String> {
     match load_all().iter().find(|m| m["targetKey"] == key) {
-        Some(other) if !force.unwrap_or(false) => Err(format!("DUPLICATE:{}", other["name"].as_str().unwrap_or("another drive"))),
+        Some(other) if !force.unwrap_or(false) => Err(format!("DUPLICATE:{}", other["name"].as_str().unwrap_or("another mount"))),
         _ => Ok(()),
     }
 }
 
-/// Put a new drive in mounts.json: id, local folder (named as the user typed it) and rc port are chosen here; `extra` carries the rest of the entry.
+/// Put a new mount in mounts.json: id, local folder (named as the user typed it) and rc port are chosen here; `extra` carries the rest of the entry.
 fn add_mount(name: &str, extra: Value) -> Result<String, String> {
     let mut all = load_all();
     let n = (2..1000).find(|i| !all.iter().any(|m| m["id"] == format!("m{i}").as_str())).unwrap_or(999);
@@ -936,10 +960,10 @@ fn locate(path: &str) -> Result<(String, String, Value), String> {
     let m = load_all().into_iter()
         .filter(|m| { let d = m["dir"].as_str().unwrap_or(""); !d.is_empty() && (path == d || path.starts_with(&format!("{d}/"))) })
         .max_by_key(|m| m["dir"].as_str().unwrap_or("").len())
-        .ok_or("This item is not inside a J-MOUNT drive.")?;
+        .ok_or("This item is not inside a J-MOUNT mount.")?;
     let remote = m["remote"].as_str().map(|s| s.to_string()).filter(|s| !s.is_empty())
         .unwrap_or_else(|| if m["id"] == "A" { "gdrive-test".into() } else { String::new() });
-    if remote.is_empty() { return Err("No sign-in is stored for this drive".into()); }
+    if remote.is_empty() { return Err("No sign-in is stored for this mount".into()); }
     let d = m["dir"].as_str().unwrap_or("");
     let rel = path.strip_prefix(d).unwrap_or("").trim_start_matches('/').to_string();
     Ok((remote, rel, m))
@@ -951,7 +975,7 @@ fn root_id(m: &Value) -> (String, bool) {
     if let Some(d) = get("teamDrive") { return (d, true); }
     ("root".into(), false) // My Drive
 }
-const DRIVE_TOP: &str = "This is the top of the drive. Share a folder inside it, or manage the drive's members in Google Drive.";
+const DRIVE_TOP: &str = "This is the top of this Google Drive. Share a folder inside it, or manage its members in Google Drive.";
 /// Drive file ID of the item; also refreshes the OAuth token in the config as a side effect.
 fn file_id(remote: &str, rel: &str, m: &Value) -> Result<String, String> {
     if rel.is_empty() {
@@ -968,7 +992,7 @@ fn file_id(remote: &str, rel: &str, m: &Value) -> Result<String, String> {
 fn access_token(remote: &str) -> Result<String, String> {
     let dump: Value = serde_json::from_str(&rclone_cmd(&["config", "dump"])?).map_err(|e| e.to_string())?;
     let tok: Value = serde_json::from_str(dump[remote]["token"].as_str().unwrap_or("{}")).unwrap_or(json!({}));
-    tok["access_token"].as_str().map(|s| s.to_string()).ok_or("No sign-in is stored for this drive".into())
+    tok["access_token"].as_str().map(|s| s.to_string()).ok_or("No sign-in is stored for this mount".into())
 }
 fn gapi(method: &str, url: &str, token: &str, body: Option<Value>) -> Result<Value, String> {
     let req = ureq::request(method, url).set("Authorization", &format!("Bearer {token}")).timeout(Duration::from_secs(20));
@@ -1038,7 +1062,7 @@ fn link_for(path: &str) -> Result<(String, String), String> {
     }
     let id = file_id(&remote, &rel, &m)?;
     let tok = access_token(&remote)?;
-    // the top of a shared drive is not a file: its link is built from the drive ID below
+    // the top of a shared drive is not a file: its link is built from the mount ID below
     let f = if rel.is_empty() && root_id(&m).1 { json!({}) } else { gapi("GET", &format!("{DRIVE}/{id}?supportsAllDrives=true&fields=webViewLink"), &tok, None)? };
     let mut link = f["webViewLink"].as_str().unwrap_or("").split("?usp=").next().unwrap_or("").to_string();
     if link.is_empty() { link = if id == "root" { "https://drive.google.com/drive/my-drive".into() } else { format!("https://drive.google.com/drive/folders/{id}") }; }
@@ -1079,7 +1103,7 @@ fn handle_url(app: &AppHandle, url: &str) {
                     let dir = if is_dir { rel.clone() } else { rel.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default() };
                     refresh_dir(&m, &dir).map(|_| dir)
                 });
-                match r { Ok(d) => notify_always("J-MOUNT", &format!("Reloaded {}", if d.is_empty() { "the drive".to_string() } else { d })), Err(e) => notify_always("J-MOUNT", &e) }
+                match r { Ok(d) => notify_always("J-MOUNT", &format!("Reloaded {}", if d.is_empty() { "the mount".to_string() } else { d })), Err(e) => notify_always("J-MOUNT", &e) }
             });
         }
         "open" => { let (id, rel) = (param("id"), param("rel")); thread::spawn(move || open_shortcut(&id, &rel)); }
@@ -1092,7 +1116,7 @@ fn handle_url(app: &AppHandle, url: &str) {
                 Ok((link, rel)) => match action.as_str() {
                     "copylink" => { copy_text(link); notify_always("J-MOUNT", "Link copied"); }
                     "web" => open_url(link),
-                    _ => { copy_text(rel); notify_always("J-MOUNT", "Path in Drive copied"); }
+                    _ => { copy_text(rel); notify_always("J-MOUNT", "Path copied"); }
                 },
                 Err(e) => notify_always("J-MOUNT", &e),
             });
@@ -1111,15 +1135,26 @@ fn in_mount_table(table: &str, dir: &str) -> bool {
     // a line is "<source> on <folder> (<options>)"; the options never hold " (", a folder name may
     table.lines().any(|l| l.rfind(" (").map_or(l, |i| &l[..i]).ends_with(&want))
 }
+/// Where the mount at `dir` is mounted from, as `mount` lists it ("J-MOUNT:/Photos", "localhost:/"); None: not mounted.
+fn mount_source<'a>(table: &'a str, dir: &str) -> Option<&'a str> {
+    if dir.is_empty() { return None; }
+    let want = format!(" on {dir}");
+    table.lines().find_map(|l| l.rfind(" (").map_or(l, |i| &l[..i]).strip_suffix(want.as_str()))
+}
+/// Connected in compatibility mode: our rclone mounts every mount under its own name ("J-MOUNT:/<name>"); when that
+/// fails it logs "J-MOUNT: named NFS mount failed" and uses the plain mount command ("localhost:/"), and so does a
+/// drive connected by an older J-MOUNT. Finder may then mix drives up in its sidebar again (docs/plans/2026-12-16-named-nfs-mounts.md).
+fn compat_mode(table: &str, dir: &str) -> bool { mount_source(table, dir).is_some_and(|s| !s.starts_with("J-MOUNT:/")) }
+fn compat_note(name: &str) -> String { format!("{name} connected in compatibility mode. Finder favourites may not work right. Switch it off and on to try again.") }
 fn is_mounted(dir: &str) -> bool {
     Command::new("mount").output().map(|o| in_mount_table(&String::from_utf8_lossy(&o.stdout), dir)).unwrap_or(false)
 }
-/// Content of a J-MOUNT shortcut (.inetloc): a jmount://open link by mount ID + path inside the drive.
-/// Unlike a Finder alias it stores nothing about the volume, so opening it while the drive is off cannot hang Finder.
+/// Content of a J-MOUNT shortcut (.inetloc): a jmount://open link by mount ID + path inside the mount.
+/// Unlike a Finder alias it stores nothing about the volume, so opening it while the mount is off cannot hang Finder.
 pub(crate) fn shortcut_plist(id: &str, rel: &str) -> String {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>URL</key><string>jmount://open?id={}&amp;rel={}</string></dict></plist>\n", pct(id), pct(rel))
 }
-/// Give a shortcut file a folder icon with the J-MOUNT logo in the corner, so it reads as "folder on the drive".
+/// Give a shortcut file a folder icon with the J-MOUNT logo in the corner, so it reads as "folder on the mount".
 /// Best effort: without it the shortcut works the same and just keeps the plain link icon.
 pub(crate) fn shortcut_icon(file: &std::path::Path) {
     const JS: &str = r#"ObjC.import('AppKit');
@@ -1151,8 +1186,8 @@ fn make_shortcut(path: &str) -> Result<String, String> {
     let _ = Command::new("open").arg("-R").arg(&file).spawn();
     Ok(name)
 }
-/// The folder a shortcut opens: always inside the drive. None for "..". A leading "/" is dropped: joining an absolute
-/// path would replace the drive's folder, and any page or file can send a jmount://open link.
+/// The folder a shortcut opens: always inside the mount. None for "..". A leading "/" is dropped: joining an absolute
+/// path would replace the mount's folder, and any page or file can send a jmount://open link.
 fn shortcut_target(dir: &str, rel: &str) -> Option<PathBuf> {
     let rel = rel.trim_start_matches('/');
     if dir.is_empty() || rel.split('/').any(|p| p == "..") { return None; }
@@ -1165,9 +1200,9 @@ fn opens_as_folder(p: &std::path::Path) -> bool {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     p.is_dir() && !p.join("Contents").is_dir() && !RUNS.contains(&ext.as_str())
 }
-/// A J-MOUNT shortcut was opened: show the folder, or offer to connect the drive first when it is off.
+/// A J-MOUNT shortcut was opened: show the folder, or offer to connect the mount first when it is off.
 fn open_shortcut(id: &str, rel: &str) {
-    let Some(m) = find(id) else { notify_always("J-MOUNT", "This shortcut points to a drive that is no longer in J-MOUNT."); return };
+    let Some(m) = find(id) else { notify_always("J-MOUNT", "This shortcut points to a mount that is no longer in J-MOUNT."); return };
     let dir = m["dir"].as_str().unwrap_or("").to_string();
     let name = m["name"].as_str().unwrap_or(id).to_string();
     let Some(target) = shortcut_target(&dir, rel) else { return };
@@ -1182,7 +1217,7 @@ fn open_shortcut(id: &str, rel: &str) {
         for _ in 0..90 { if is_mounted(&dir) { up = true; break; } thread::sleep(Duration::from_secs(1)); }
         if !up { notify_always("J-MOUNT", &format!("Could not connect “{name}”.")); return; }
     }
-    // a link (made by anyone on a shared drive) must not lead out of the drive either
+    // a link (made by anyone on a shared drive) must not lead out of the mount either
     let inside = match (target.canonicalize(), PathBuf::from(&dir).canonicalize()) { (Ok(t), Ok(d)) => t.starts_with(&d), _ => false };
     if target.exists() && inside {
         // `open` on a file or an app bundle runs it, and anyone with a shared drive can put one there:
@@ -1192,7 +1227,7 @@ fn open_shortcut(id: &str, rel: &str) {
     } else { let _ = Command::new("open").arg(&dir).spawn(); notify_always("J-MOUNT", &format!("“{rel}” was not found in {name} (moved or renamed?).")); }
 }
 fn open_share(app: &AppHandle, path: &str) {
-    // a folder that is not on a drive yet: "Share" starts with getting it there
+    // a folder that is not on a mount yet: "Share" starts with getting it there
     if locate(path).is_err() && std::path::Path::new(path).is_dir() { uploads::open_upload(app, path, "", ""); return; }
     let q: String = path.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
     let _ = open_named(app, "share", &format!("path={q}"));
@@ -1206,13 +1241,13 @@ fn refresh_dir(m: &Value, rel: &str) -> Result<(), String> {
     // is read folder by folder: reading a whole NAS ahead took hours and 2.4 GB (issue #7). There, forget what is known
     // and re-read only the top; every other folder is read afresh when it is opened.
     let whole_tree = conn::provider(m) == "drive";
-    if rel.is_empty() && !whole_tree { rc_body(port, "vfs/forget", json!({}), 30_000).ok_or("Couldn't reload. Is the drive connected?")?; }
+    if rel.is_empty() && !whole_tree { rc_body(port, "vfs/forget", json!({}), 30_000).ok_or("Couldn't reload. Is the mount connected?")?; }
     let body = if rel.is_empty() && whole_tree { json!({"recursive": "true", "_async": "true"}) } else if rel.is_empty() { json!({}) } else { json!({"dir": rel}) };
-    rc_body(port, "vfs/refresh", body, 60_000).map(|_| ()).ok_or("Couldn't reload. Is the drive connected?".into())
+    rc_body(port, "vfs/refresh", body, 60_000).map(|_| ()).ok_or("Couldn't reload. Is the mount connected?".into())
 }
 #[tauri::command]
 fn refresh_mount(id: String) -> Result<(), String> {
-    let m = find(&id).ok_or("Unknown drive")?;
+    let m = find(&id).ok_or("Unknown mount")?;
     thread::spawn(move || { if refresh_dir(&m, "").is_ok() { notify_always("J-MOUNT", &format!("{}: refreshing from the cloud", m["name"].as_str().unwrap_or(""))); } });
     Ok(())
 }
@@ -1258,7 +1293,7 @@ fn setup_status(app: AppHandle) -> Value { setup_status_inner(app.autolaunch().i
 /// What is still missing on this Mac (also answers the AI door, which has no window handle: it passes the stored value).
 fn setup_status_inner(launch_at_login: bool) -> Value {
     json!({
-        "google": !load_all().is_empty(), // the "connect a drive" step: a drive of any type counts
+        "google": !load_all().is_empty(), // the "connect a mount" step: a mount of any type counts
         "googleKey": client_creds().is_ok(),
         "finderExt": finder_ext_state(),
         "launchAtLogin": launch_at_login,
@@ -1355,6 +1390,8 @@ fn uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
     }
     for m in load_all() { if let Some(id) = m["id"].as_str() { want(id, false); let _ = std::fs::write(data_dir().join(format!("run/{id}.stop")), b""); } }
     for _ in 0..30 { if !load_all().iter().any(|m| supervisor_running(m["id"].as_str().unwrap_or(""))) { break; } thread::sleep(Duration::from_secs(1)); }
+    fav::sync(); // no favourite of a drive that is gone stays behind (the drives are off: every entry is removed)
+    if fav::any_shown() { thread::sleep(Duration::from_secs(2)); fav::sync(); }
     let _ = app.autolaunch().disable();
     let _ = Command::new("pluginkit").args(["-e", "ignore", "-i", EXT_ID]).status();
     if let Ok(exe) = std::env::current_exe() {
@@ -1369,7 +1406,7 @@ fn uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
                 if id != "A" { let _ = std::fs::remove_dir_all(data_dir().join(format!("cache/{id}"))); if r.starts_with("jm-") { let _ = rclone_cmd(&["config", "delete", r]); } }
             }
         }
-        for f in ["mounts.json", "app.json", "history.jsonl"] { let _ = std::fs::remove_file(data_dir().join("config").join(f)); }
+        for f in ["mounts.json", "app.json", "history.jsonl", "sidebar.json"] { let _ = std::fs::remove_file(data_dir().join("config").join(f)); }
         safe::forget_key();
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -1419,11 +1456,11 @@ fn copy_text(text: String) {
 /// To add a window: write ui/<page>.html and add a line here. Pages open one with openWin("name", "query").
 const WINDOWS: &[(&str, &str, &str, f64, f64)] = &[
     ("activity",  "history.html",      "Activity",           620.0, 560.0),
-    ("add",       "add.html",          "Add drive",          500.0, 520.0),
+    ("add",       "add.html",          "Add mount",          500.0, 520.0),
     ("settings",  "app-settings.html", "Settings",           480.0, 560.0),
-    ("mount",     "settings.html",     "Drive settings",     460.0, 520.0),
+    ("mount",     "settings.html",     "Mount settings",     460.0, 520.0),
     ("templates", "templates.html",    "Upload templates",   540.0, 600.0),
-    ("remove",    "remove.html",       "Remove drive",       480.0, 560.0),
+    ("remove",    "remove.html",       "Remove mount",       480.0, 560.0),
     ("setup",     "setup.html",        "Setup",              520.0, 560.0),
     ("key",       "key.html",          "Google sign-in key", 480.0, 420.0),
     ("secret",    "secret.html",       "Password",           440.0, 320.0),
@@ -1475,11 +1512,14 @@ fn reveal_window(app: &AppHandle, win: &tauri::WebviewWindow) {
 }
 #[tauri::command] fn show_me(app: AppHandle, window: tauri::WebviewWindow) { reveal_window(&app, &window); }
 /// Quit from the popover. Setting "keepMountsOnQuit": on → drives stay connected (the supervisors run in their own
-/// session); off → every drive is disconnected cleanly first. A crash or an update never disconnects drives.
+/// session); off → every mount is disconnected cleanly first. A crash or an update never disconnects drives.
 #[tauri::command]
 fn quit(app: AppHandle) {
     thread::spawn(move || {
-        if !keep_mounts_on_quit() && !disconnect_all(30) { send_note("J-MOUNT", "A drive is still disconnecting. It finishes in the background."); }
+        if !keep_mounts_on_quit() {
+            if !disconnect_all(30) { send_note("J-MOUNT", "A mount is still disconnecting. It finishes in the background."); }
+            fav::sync(); // their sidebar favourites are hidden before J-MOUNT is gone
+        }
         app.exit(0);
     });
 }
@@ -1552,16 +1592,18 @@ fn main() {
             }
             // setup guide: first use, or when something important is broken (stale permission, Finder menu off)
             for m in load_all() { if let Some(id) = m["id"].as_str().map(String::from) { thread::spawn(move || conn::fill_caps(&id)); } }
-            thread::spawn(|| if safe::state() == "locked" { notify_always("J-MOUNT", "The Keychain entry is missing, so the saved sign-ins cannot be opened. Remove your drives and add them again."); });
+            thread::spawn(|| if safe::state() == "locked" { notify_always("J-MOUNT", "The Keychain entry is missing, so the saved sign-ins cannot be opened. Remove your mounts and add them again."); });
             heal_finder_ext();
             check_setup(app.handle());
             // already-running mounts count as wanted; then connect mounts marked "connect at login"
             for m in load_all() { if let Some(id) = m["id"].as_str() { if supervisor_running(id) { want(id, true); } } }
             for m in load_all() {
                 if m["settings"]["connectAtLogin"].as_bool().unwrap_or(false) {
-                    if let Some(id) = m["id"].as_str() { let _ = toggle_mount(id.to_string(), true); }
+                    // ejected in Finder = switched off by the user: it stays off until they switch it on (supervise.sh)
+                    if let Some(id) = m["id"].as_str() { if !ejected(id) { let _ = toggle_mount(id.to_string(), true); } }
                 }
             }
+            fav::start(); // first pass tidies the sidebar: favourites of drives that are off hidden, of drives that are on back
             let handle = app.handle().clone();
             let mut last_kind = 0u8;
             let mut last_status: HashMap<String, String> = HashMap::new();
@@ -1569,7 +1611,13 @@ fn main() {
             let mut last_vpn = vpn_active();
             let mut lan_tried: HashMap<String, Instant> = HashMap::new();
             let mut lan_told: HashSet<String> = HashSet::new();
+            let mut compat_told: HashSet<String> = HashSet::new();
             thread::spawn(move || loop {
+                // a mount ejected in Finder is off by the user's wish (supervise.sh writes run/<id>.ejected): never reconnect it
+                for m in load_all() {
+                    let id = m["id"].as_str().unwrap_or("").to_string();
+                    if wanted(&id) && ejected(&id) { want(&id, false); fav::kick(); }
+                }
                 // VPN gate: stop gated mounts when the VPN drops, start wanted ones when it is back
                 let vpn = vpn_active();
                 for m in load_all() {
@@ -1578,8 +1626,8 @@ fn main() {
                     if !vpn && supervisor_running(&id) { let _ = std::fs::write(data_dir().join(format!("run/{id}.stop")), b""); }
                     if vpn && !supervisor_running(&id) { let _ = start_mount(&id, &m); }
                 }
-                // macOS blocks a server drive's rclone from the local network after an app update (supervise.sh reports it in
-                // run/<id>.lanblock): reconnect the drive so its supervisor belongs to this app copy, as the off/on toggle does
+                // macOS blocks a server mount's rclone from the local network after an app update (supervise.sh reports it in
+                // run/<id>.lanblock): reconnect the mount so its supervisor belongs to this app copy, as the off/on toggle does
                 for m in load_all() {
                     let id = m["id"].as_str().unwrap_or("").to_string();
                     let flag = data_dir().join(format!("run/{id}.lanblock"));
@@ -1593,7 +1641,7 @@ fn main() {
                             let _ = std::fs::remove_file(&flag);
                             let mdir = m["dir"].as_str().unwrap_or("").to_string();
                             thread::spawn(move || {
-                                // like the user's off/on; a slow disconnect must not leave the drive off
+                                // like the user's off/on; a slow disconnect must not leave the mount off
                                 let _ = stop_and_wait(&id, &mdir, "");
                                 for _ in 0..120 { if !supervisor_running(&id) { break; } thread::sleep(Duration::from_secs(1)); }
                                 want(&id, true);
@@ -1608,22 +1656,26 @@ fn main() {
                         LanAction::Wait => {}
                     }
                 }
-                if vpn != last_vpn { notify("J-MOUNT", if vpn { "VPN connected: VPN-only drives are reconnecting" } else { "VPN disconnected: VPN-only drives are paused" }); last_vpn = vpn; }
+                if vpn != last_vpn { notify("J-MOUNT", if vpn { "VPN connected: VPN-only mounts are reconnecting" } else { "VPN disconnected: VPN-only mounts are paused" }); last_vpn = vpn; }
                 let s = with_recent(snapshot());
                 for m in s["mounts"].as_array().cloned().unwrap_or_default() {
                     let (id, st, name) = (m["id"].as_str().unwrap_or("").to_string(), m["status"].as_str().unwrap_or("").to_string(), m["name"].as_str().unwrap_or(""));
                     if let Some(prev) = last_status.get(&id) {
                         if prev != &st {
+                            if st == "connected" || prev == "connected" { fav::kick(); } // favourite back / hidden at once
                             match st.as_str() {
                                 "error" => notify("J-MOUNT", &format!("{name}: not responding")),
                                 "offline" => notify("J-MOUNT", &format!("{name}: offline. Uploads continue when back online")),
                                 "connected" if prev == "offline" || prev == "error" => notify("J-MOUNT", &format!("{name}: connected again")),
                                 _ => {}
                             }
-                            // a drive just came up: this is the first moment a missing macOS permission can be seen
+                            // a mount just came up: this is the first moment a missing macOS permission can be seen
                             if st == "connected" && volume_access() == "denied" { check_setup(&handle); }
                         }
                     }
+                    // compatibility mode: told once per connect (again after the mount was off or not responding)
+                    if m["compat"] == true { if compat_told.insert(id.clone()) { notify("J-MOUNT", &compat_note(name)); } }
+                    else if st != "connected" { compat_told.remove(&id); }
                     last_status.insert(id, st);
                 }
                 let errs = s["totals"]["errored"].as_u64().unwrap_or(0);
@@ -1656,6 +1708,22 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The mount's own name in the mount table, or the plain mount command's "localhost:/" (compatibility mode).
+    #[test] fn compatibility_mode_is_seen_in_the_mount_table() {
+        let t = "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n\
+                 J-MOUNT:/Photos on /Users/x/Mounts/Photos (nfs, nodev, nosuid, mounted by x)\n\
+                 localhost:/ on /Users/x/Mounts/Share 2 (nfs, nodev, nosuid, mounted by x)\n\
+                 J-MOUNT:/Share on /Users/x/Mounts/Share (nfs, nodev, nosuid, mounted by x)\n\
+                 J-MOUNT:/日本 (x) on /Users/x/Mounts/日本 (x) (nfs, nodev, nosuid, mounted by x)\n";
+        assert_eq!(mount_source(t, "/Users/x/Mounts/Photos"), Some("J-MOUNT:/Photos"));
+        assert!(!compat_mode(t, "/Users/x/Mounts/Photos"));
+        assert!(compat_mode(t, "/Users/x/Mounts/Share 2"), "fallback: the plain mount command");
+        assert!(!compat_mode(t, "/Users/x/Mounts/Share"), "not confused with \"Share 2\"");
+        assert!(!compat_mode(t, "/Users/x/Mounts/日本 (x)"), "a name with \" (\" in it");
+        assert!(!compat_mode(t, "/Users/x/Mounts/Off"), "not mounted: no warning");
+        assert!(!compat_mode(t, ""));
+        assert_eq!(compat_note("Photos"), "Photos connected in compatibility mode. Finder favourites may not work right. Switch it off and on to try again.");
+    }
     /// What our rclone noted as deleted becomes history: a folder is one line, apps' temporary files and files that
     /// were only replaced are left out.
     #[test] fn deletions_become_history_lines() {
@@ -1714,7 +1782,7 @@ mod tests {
         assert_eq!(std::io::read_to_string(running).unwrap(), "one", "the old file stays whole for whoever has it open");
         std::fs::remove_dir_all(&dir).unwrap();
     }
-    /// Dragging drives into a new order keeps every entry whole; a drive the panel did not know of stays at the end.
+    /// Dragging drives into a new order keeps every entry whole; a mount the panel did not know of stays at the end.
     /// Sandbox HOME, so it runs on its own: cargo test e2e_order_mounts -- --ignored
     #[test] #[ignore] fn e2e_order_mounts() {
         let home = std::env::temp_dir().canonicalize().unwrap().join(format!("jm-order-{}", std::process::id()));
@@ -1750,7 +1818,7 @@ mod tests {
 
         // where rclone keeps the cached copy of remote/waiting.bin (the alias resolves to the local path)
         let kept = || PathBuf::from(format!("{}/vfs/local{}/waiting.bin", cache.display(), remote.display()));
-        // 1) everything uploaded: the clear goes through, the drive comes back, the file is still on the "drive"
+        // 1) everything uploaded: the clear goes through, the mount comes back, the file is still on the "drive"
         conf("");
         toggle_mount(id.into(), true).unwrap();
         wait("mount", &|| is_mounted(&mdir));
@@ -1762,10 +1830,10 @@ mod tests {
         assert!(freed >= 3_000_000);
         cache_forget(id); assert!(cache_info(id).0 < 1_000_000, "cache should be empty");
         wait("remount", &|| is_mounted(&mdir));
-        assert_eq!(std::fs::read(dir.join("photo.bin")).unwrap(), data, "file must still read back through the drive");
+        assert_eq!(std::fs::read(dir.join("photo.bin")).unwrap(), data, "file must still read back through the mount");
         assert_eq!(std::fs::read(remote.join("photo.bin")).unwrap(), data);
 
-        // 2) a file that has not been uploaded: the clear refuses, the file stays in the cache, the drive stays connected
+        // 2) a file that has not been uploaded: the clear refuses, the file stays in the cache, the mount stays connected
         disconnect_wait(id.into()).unwrap(); wait("unmount", &|| !is_mounted(&mdir));
         conf("--vfs-write-back 1h");
         toggle_mount(id.into(), true).unwrap();
@@ -1835,6 +1903,25 @@ mod tests {
         assert_eq!(cache_meta(&d), (1, 1797079978));
         let _ = std::fs::remove_dir_all(&d);
     }
+    #[test] fn an_eject_counts_only_in_its_own_boot() {
+        let d = std::env::temp_dir().join(format!("jm-eject-test-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let boot = boot_time();
+        assert!(boot.parse::<u64>().unwrap() > 1_600_000_000, "boot time {boot}");
+        std::fs::write(d.join("m1.ejected"), format!("{boot}\n")).unwrap();
+        assert!(ejected_in(&d, "m1", &boot), "ejected in this boot: stays off");
+        assert!(d.join("m1.ejected").exists());
+        // a mark from an earlier boot (logout/restart unmounted the mount): ignored and removed, the mount connects at start
+        std::fs::write(d.join("m2.ejected"), "1700000000\n").unwrap();
+        assert!(!ejected_in(&d, "m2", &boot));
+        assert!(!d.join("m2.ejected").exists());
+        std::fs::write(d.join("m3.ejected"), "").unwrap(); // no boot time in it
+        assert!(!ejected_in(&d, "m3", &boot) && !d.join("m3.ejected").exists());
+        assert!(!ejected_in(&d, "m4", &boot), "no mark");
+        std::fs::write(d.join("m5.ejected"), "1700000000").unwrap();
+        assert!(!ejected_in(&d, "m5", ""), "boot time unknown: never kept off");
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test] fn a_drive_is_not_mounted_because_a_longer_name_is() {
         let t = "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\nlocalhost:/ on /Users/x/Mounts/Drive 2 (nfs, nodev, nosuid, mounted by x)\n\
                  localhost:/ on /Users/x/Mounts/Photos (NAS) (nfs, nodev, nosuid, mounted by x)\nlocalhost:/ on /Users/x/Mounts/[Client] 写真 (nfs, nodev, nosuid, mounted by x)\n";
@@ -1843,12 +1930,24 @@ mod tests {
         assert!(in_mount_table(t, "/Users/x/Mounts/Photos (NAS)") && !in_mount_table(t, "/Users/x/Mounts/Photos"));
         assert!(in_mount_table(t, "/Users/x/Mounts/[Client] 写真"));
         assert!(in_mount_table(t, "/") && !in_mount_table(t, "") && !in_mount_table(t, "/Users/x/Mounts") && !in_mount_table("", "/Users/x/Mounts/Drive"));
+        // since 2026-12-16 each mount has its own name, "J-MOUNT:/<name>" (docs/rclone-build.md)
+        let jp = "\u{5199}\u{771f}\u{30ab}\u{3099}"; // 写真ガ, decomposed (NFD) as macOS file names can be
+        let t = format!("J-MOUNT:/Share on /Users/x/Mounts/Share (nfs, nodev, nosuid, mounted by x)\n\
+                 J-MOUNT:/Pics (NAS) on /Users/x/Mounts/Pics (NAS) (nfs, nodev, nosuid, mounted by x)\n\
+                 J-MOUNT:/X (J-MOUNT) on /Users/x/Mounts/X (J-MOUNT) (nfs, nodev, nosuid, mounted by x)\n\
+                 J-MOUNT:/{jp} on /Users/x/Mounts/{jp} (nfs, nodev, nosuid, mounted by x)\n");
+        let t = t.as_str();
+        assert!(in_mount_table(t, "/Users/x/Mounts/Share") && !in_mount_table(t, "/Users/x/Mounts/Shar"));
+        assert!(in_mount_table(t, "/Users/x/Mounts/Pics (NAS)") && !in_mount_table(t, "/Users/x/Mounts/Pics"));
+        assert!(in_mount_table(t, "/Users/x/Mounts/X (J-MOUNT)") && !in_mount_table(t, "/Users/x/Mounts/X"));
+        assert!(in_mount_table(t, &format!("/Users/x/Mounts/{jp}")) && !in_mount_table(t, &format!("/Users/x/Mounts/{jp} 2")));
+        assert!(!in_mount_table(t, "J-MOUNT:/Share") && !in_mount_table(t, "/Share"), "the source is not a folder");
     }
     #[test] fn a_shortcut_never_leaves_its_drive() {
         let d = "/Users/x/Mounts/Drive";
         assert_eq!(shortcut_target(d, ""), Some(PathBuf::from(d)));
         assert_eq!(shortcut_target(d, "2025/+2025-04-06 - 還暦"), Some(PathBuf::from("/Users/x/Mounts/Drive/2025/+2025-04-06 - 還暦")));
-        assert_eq!(shortcut_target(d, "/Applications/Calculator.app"), Some(PathBuf::from("/Users/x/Mounts/Drive/Applications/Calculator.app")), "an absolute path stays inside the drive");
+        assert_eq!(shortcut_target(d, "/Applications/Calculator.app"), Some(PathBuf::from("/Users/x/Mounts/Drive/Applications/Calculator.app")), "an absolute path stays inside the mount");
         assert_eq!(shortcut_target(d, "a/../../.."), None); assert_eq!(shortcut_target(d, "//../x"), None); assert_eq!(shortcut_target("", "a"), None);
     }
     #[test] fn a_shortcut_opens_only_plain_folders() {
