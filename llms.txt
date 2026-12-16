@@ -1,6 +1,6 @@
 # J-MOUNT
 
-> J-MOUNT is a free, light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder as normal folders. It is built on rclone, uses the NFS client already in macOS (no kernel extension, no macFUSE, no FUSE-T), and has a built-in local MCP server so AI agents such as Claude Code can add mounts, upload, share and read logs, with the user approving risky actions. By Jens Madsen. Version 0.1.9, Apple Silicon, tested on macOS 15. Not notarized.
+> J-MOUNT is a free, light macOS menu-bar app that puts Google Drive, SFTP, FTP, WebDAV and Windows (SMB) shares in Finder as normal folders. It is built on rclone, uses the NFS client already in macOS (no kernel extension, no macFUSE, no FUSE-T), and has a built-in local MCP server so AI agents such as Claude Code can add mounts, upload, share and read logs, with the user approving risky actions. By Jens Madsen. Version 0.1.10, Apple Silicon, tested on macOS 15. Not notarized.
 
 ## For people
 
