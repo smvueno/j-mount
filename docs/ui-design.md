@@ -89,10 +89,12 @@ and may hang out below (the see-through window behind it grows, the panel does n
   activity" on the right. Under it the moving files, newest on top, growing to a few rows and then scrolling, and
   shrinking as files leave. A finished file stays at 100% for a few seconds, then fades out, also one that was done
   before it was ever seen moving.
-- Mounts in Finder's sidebar (2026-12-16): a mount favourite shows the network-drive symbol
-  (`externaldrive.connected.to.line.below`), like any server mount. Finder takes it from the app's Info.plist
-  (`CFBundleSymbolName`, src-tauri/Info.plist) because the Finder extension watches the mount; without it the favourite
-  showed a blank document. Not the J-MOUNT logo: a mount should look like a mount.
+- Mounts in Finder's sidebar (2026-12-16): a mount favourite shows J-MOUNT's own symbol `jmount.cloud.fill` (filled
+  cloud, J knocked out; user chose draft B). Finder takes it from the app's Info.plist (`CFBundleSymbolName`,
+  src-tauri/Info.plist) because the Finder extension watches the mount; without a symbol the favourite showed a blank
+  document. The symbol is a custom SF Symbol: assets/Assets.xcassets/jmount.cloud.fill.symbolset, drawn by
+  make-symbols.py (drafts in symbols/), compiled by build-app.sh (actool) into Contents/Resources/Assets.car. Checked in
+  the real Finder (dark mode); light mode not checked. Fallback if a macOS ignores it: `externaldrive.connected.to.line.below`.
 
 ## Menus
 A menu closes on a choice, a click elsewhere, Escape, or a second press of the button that opened it. Pressing another

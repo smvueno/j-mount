@@ -1,3 +1,14 @@
+# v0.1.9: J-MOUNT's own icon in Finder's sidebar
+
+## New
+
+- **J-MOUNT's cloud in the sidebar.** Mounts you drag into Favorites in Finder now show J-MOUNT's own symbol, the
+  cloud with the J you know from the right-click menu, tinted like every other sidebar icon. Before, they showed a
+  plain network-drive icon.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it. If the sidebar still
+shows the old icon, restart Finder once (hold Option, right-click Finder in the Dock, Relaunch).
+
 # v0.1.8: tidy in Finder, and a faster start
 
 ## New

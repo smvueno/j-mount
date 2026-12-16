@@ -3,12 +3,12 @@
 <plist version="1.0"><dict>
  <key>LSUIElement</key><true/>
  <!-- Finder draws the sidebar icon of every folder the Finder extension watches from this app: an SF Symbol named here,
-      else the app icon, which fails for J-MOUNT and gave drives a blank-document icon. This is the network-drive symbol
-      Finder itself uses. The app keeps its own logo (CFBundleIconFile). -->
+      else the app icon, which fails for J-MOUNT and gave drives a blank-document icon. This is J-MOUNT's own filled cloud with a J
+      (assets/Assets.xcassets, drawn by make-symbols.py, compiled into Assets.car by build-app.sh). The app keeps its own logo (CFBundleIconFile). -->
  <key>CFBundleIcons</key><dict>
   <key>CFBundlePrimaryIcon</key><dict>
    <key>CFBundleIconFile</key><string>icon.icns</string>
-   <key>CFBundleSymbolName</key><string>externaldrive.connected.to.line.below</string>
+   <key>CFBundleSymbolName</key><string>jmount.cloud.fill</string>
   </dict>
  </dict>
 </dict></plist>

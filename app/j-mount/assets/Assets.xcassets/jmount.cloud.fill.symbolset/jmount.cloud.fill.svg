@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--Draft symbol B for J-MOUNT, drawn by make-symbols.py from make-icons.js shapes.-->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes"><rect height="2200" opacity="0" width="3300" x="0" y="0"/></g>
+ <g id="Guides">
+ <line id="Baseline-S" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="696" y2="696"/>
+ <line id="Capline-S" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+ <line id="Left-margin-Regular-S" stroke="#00AEEF" stroke-width="0.5" x1="1352.59" x2="1352.59" y1="606" y2="706"/>
+ <line id="Right-margin-Regular-S" stroke="#00AEEF" stroke-width="0.5" x1="1459.41" x2="1459.41" y1="606" y2="706"/>
+ <line id="Baseline-M" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="1126" y2="1126"/>
+ <line id="Capline-M" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+ <line id="Left-margin-Regular-M" stroke="#00AEEF" stroke-width="0.5" x1="1341.65" x2="1341.65" y1="1036" y2="1136"/>
+ <line id="Right-margin-Regular-M" stroke="#00AEEF" stroke-width="0.5" x1="1470.35" x2="1470.35" y1="1036" y2="1136"/>
+ <line id="Baseline-L" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="1556" y2="1556"/>
+ <line id="Capline-L" stroke="#27AAE1" stroke-width="0.5" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+ <line id="Left-margin-Regular-L" stroke="#00AEEF" stroke-width="0.5" x1="1328.78" x2="1328.78" y1="1466" y2="1566"/>
+ <line id="Right-margin-Regular-L" stroke="#00AEEF" stroke-width="0.5" x1="1483.22" x2="1483.22" y1="1466" y2="1566"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-S" transform="matrix(1 0 0 1 1406 696)">
+   <path transform="translate(-70.12 -107.09) scale(0.13695)" d="M297 782 A175 175 0 0 1 285.44 432.38 A230 230 0 0 1 738.56 432.38 A175 175 0 0 1 727 782 Z M580 418 A38 38 0 0 0 504 418 L504 598 A32 32 0 0 1 440 598 A38 38 0 0 0 364 598 A108 108 0 0 0 580 598 Z"/>
+  </g>
+  <g id="Regular-M" transform="matrix(1 0 0 1 1406 1126)">
+   <path transform="translate(-84.48 -129.03) scale(0.16500)" d="M297 782 A175 175 0 0 1 285.44 432.38 A230 230 0 0 1 738.56 432.38 A175 175 0 0 1 727 782 Z M580 418 A38 38 0 0 0 504 418 L504 598 A32 32 0 0 1 440 598 A38 38 0 0 0 364 598 A108 108 0 0 0 580 598 Z"/>
+  </g>
+  <g id="Regular-L" transform="matrix(1 0 0 1 1406 1556)">
+   <path transform="translate(-101.38 -154.84) scale(0.19800)" d="M297 782 A175 175 0 0 1 285.44 432.38 A230 230 0 0 1 738.56 432.38 A175 175 0 0 1 727 782 Z M580 418 A38 38 0 0 0 504 418 L504 598 A32 32 0 0 1 440 598 A38 38 0 0 0 364 598 A108 108 0 0 0 580 598 Z"/>
+  </g>
+ </g>
+</svg>

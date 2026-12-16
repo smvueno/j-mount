@@ -22,6 +22,8 @@ mkdir -p "$RES/scripts"
 cp ../../scripts/env.sh ../../scripts/supervise.sh ../../scripts/filters.txt "$RES/scripts/"
 # licence texts travel with the binaries (rclone is inside the app)
 cp ../../LICENSE ../../THIRD-PARTY-NOTICES.md "$RES/"
+# the sidebar symbol (a custom SF Symbol named in src-tauri/Info.plist) is compiled into Assets.car
+ACT=$(mktemp -d); xcrun actool assets/Assets.xcassets --compile "$ACT" --platform macosx --minimum-deployment-target 14.0 --output-partial-info-plist "$ACT/p.plist" >/dev/null 2>&1; cp "$ACT/Assets.car" "$RES/Assets.car"; rm -rf "$ACT"
 # rclone travels inside the app too; the app copies it into its data folder (ensure_rclone)
 # source: JM_RCLONE_SRC (path to an rclone binary), else our own build, made again when the patch or its script changed
 RC="${JM_RCLONE_SRC:-../../bin/rclone-jm}"
