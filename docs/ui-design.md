@@ -74,6 +74,8 @@ and may hang out below (the see-through window behind it grows, the panel does n
 - Drive row: status dot (green connected, orange waiting, red problem, grey off), name, switch. A small second line
   appears only when there is something to say: a problem, waiting, or a cache ("3.2 GB cached · frees in 1 h 40 min").
   Clicking the name opens the drive in Finder. A "…" appears on hover with everything else for that drive.
+- The switch keeps the position the user clicked until the drive really is there (2026-12-16): the dot pulses orange with
+  "Connecting…" or "Disconnecting…" meanwhile, and it never jumps back while a disconnect takes its seconds.
 - Order: the user's own (user 2026-12-14). A drive never moves because of what it is doing (connecting, a problem, off);
   the dot and the second line show that. Drag a row up or down to move it; the order is kept in mounts.json, so the
   Finder menu and the other windows follow it. A drag never counts as a click. With many drives the ones that are off

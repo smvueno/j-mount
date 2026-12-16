@@ -113,14 +113,14 @@ tlimit() {
 }
 # Files in drive $1's cache that are not uploaded yet ("Dirty"). Read from disk, so it works while rclone is stuck.
 cache_dirty() { grep -rls '"Dirty": *true' "$CACHE_DIR/$1/vfsMeta" 2>/dev/null | head -1 | grep -q .; }
-# unmount_dir DIR: a normal unmount (3 tries: Finder or Spotlight can hold a drive for a moment), then a forced one.
+# unmount_dir DIR: a normal unmount (2 tries: Finder or Spotlight can hold a drive for a moment), then a forced one.
 # Before forcing, macOS hands rclone the writes it still holds (sync). True when DIR is no longer mounted.
 unmount_dir() {
   local d="$1" i
-  for i in 1 2 3; do
+  for i in 1 2; do
     is_mount_point "$d" || return 0
     tlimit 10 umount "$d" 2>/dev/null && return 0
-    sleep 2
+    sleep 1
   done
   is_mount_point "$d" || return 0
   tlimit 15 sync 2>/dev/null

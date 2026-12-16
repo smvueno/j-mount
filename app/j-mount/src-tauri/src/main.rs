@@ -369,14 +369,17 @@ fn snapshot() -> Value {
             }
         }
         let offline = ["dial tcp", "no such host", "proxyconnect", "network is unreachable", "connection refused"].iter().any(|k| last_error.contains(k));
-        let status = match (mounted, vfs.is_some(), sup) {
+        // switched off and not gone yet: "disconnecting" until the supervisor has ended. Without it the panel showed the drive
+        // as on ("connected", then "connecting" while rclone ended) for the seconds a disconnect takes.
+        let stopping = (mounted || sup) && data_dir().join(format!("run/{id}.stop")).exists();
+        let status = if stopping { "disconnecting" } else { match (mounted, vfs.is_some(), sup) {
             (true, true, _) if offline && (up + q) > 0 => "offline",
             (true, true, _) => "connected",
             (true, false, _) => "error",
             (false, _, true) => "connecting",
             _ if wanted(id) && needs_vpn(&m) => "vpn",
             _ => "disconnected",
-        };
+        } };
         t_up += up; t_q += q; t_err += err;
         // cache: size always (also for a drive that is off); the timer only while rclone runs, because only then it cleans up
         let (c_bytes, c_dirty, c_used) = cache_info(id);
@@ -549,6 +552,9 @@ fn toggle_mount(id: String, on: bool) -> Result<(), String> {
         return Ok(());
     }
     let m = find(&id).ok_or("Unknown drive")?;
+    // switched on again while it is still disconnecting: let the disconnect finish, then connect (removing the stop file
+    // now would leave the old supervisor ending anyway, and the drive off)
+    if stop.exists() && supervisor_running(&id) { reconnect_when_free(&id); return Ok(()); }
     if needs_vpn(&m) && !vpn_active() { return Ok(()); } // the loop connects it when the VPN comes up
     start_mount(&id, &m)
 }

@@ -33,7 +33,7 @@ header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
 .d.off .n,.fold{color:var(--mut)}
 .d .mo{opacity:0}.d:hover .mo,.d .mo:focus-visible{opacity:1}
 .dot{width:8px;height:8px;border-radius:50%;flex:none}
-.connected{background:var(--ok)}.connecting{background:var(--warn);animation:p 1s infinite alternate}.offline,.vpn-wait{background:var(--warn)}.error{background:var(--err)}.disconnected{background:var(--off)}
+.connected{background:var(--ok)}.connecting,.disconnecting{background:var(--warn);animation:p 1s infinite alternate}.offline,.vpn-wait{background:var(--warn)}.error{background:var(--err)}.disconnected{background:var(--off)}
 @keyframes p{to{opacity:.35}}
 .fold{display:flex;align-items:center;gap:10px;min-height:32px}
 .fold b{width:8px;display:inline-flex;justify-content:center;font-weight:400;transition:transform .15s}.fold.open b{transform:rotate(90deg)}
@@ -62,11 +62,17 @@ header{display:flex;align-items:center;gap:4px;padding:0 12px 6px 16px}
 <script>window.JM_PANEL=true</script><script src="app.js"></script><script>
 const WIDTH=320, MAX_H=600, FOLD_OVER=8, SEARCH_OVER=25;   // fold drives that are off above 8 drives; search above 25
 const DOTS=$("more").innerHTML;
-const sub={connecting:"Connecting…",offline:"Offline, uploads waiting",error:"Not responding, restarting",vpn:"Waiting for VPN"};
+const sub={connecting:"Connecting…",disconnecting:"Disconnecting…",offline:"Offline, uploads waiting",error:"Not responding, restarting",vpn:"Waiting for VPN"};
 let state=null, foldIds=null, dragging=null, busy={}, openOff=false, query="", lastD="", lastA="", panelH=0;
-const isOn=m=>busy[m.id]??(m.status!=="disconnected");
+// busy[id] = what the switch was set to, kept until the drive's status agrees (or 3 min pass): a disconnect can take
+// seconds, and the switch must not jump back meanwhile
+const offState=st=>st==="disconnected"||st==="disconnecting";
+const isOn=m=>busy[m.id]??!offState(m.status);
+function settleBusy(){for(const m of state?.mounts||[]) if(m.id in busy && busy[m.id]===!offState(m.status)) delete busy[m.id]}
 
-function driveRow(m){const c=cacheText(m,!sub[m.status]), s=[sub[m.status],c].filter(Boolean).join(" · ");
+// while the switch waits for the drive, show where it is going (dot and words), not the status from before the click
+const goingTo=m=>(m.id in busy && busy[m.id]===offState(m.status))?{...m,status:busy[m.id]?"connecting":"disconnecting"}:m;
+function driveRow(m){m=goingTo(m);const c=cacheText(m,!sub[m.status]), s=[sub[m.status],c].filter(Boolean).join(" · ");
   return `<div class="d ${isOn(m)?"":"off"}" data-id="${esc(m.id)}" data-g="${foldIds&&foldIds.has(m.id)?"f":"m"}"><span class="dot ${m.status==="vpn"?"vpn-wait":esc(m.status)}"></span>
     <div class="t" title="Open in Finder"><div class="n">${esc(m.name)}</div>${s?`<small class="${m.status==="error"?"bad":""}" title="${esc(m.lastError)}">${s}</small>`:""}</div>
     <button class="ib mo" title="More" aria-haspopup="menu">${DOTS}</button><input type="checkbox" class="sw" title="${isOn(m)?"Disconnect":"Connect"}" ${isOn(m)?"checked":""}></div>`}
@@ -118,7 +124,7 @@ function renderAct(){
 let held=null;
 function render(s){ if(s&&held&&Date.now()<held.until){const at=id=>{const i=held.ids.indexOf(id);return i<0?1e9:i};
     s.mounts=(s.mounts||[]).map((m,i)=>[m,i]).sort((a,b)=>at(a[0].id)-at(b[0].id)||a[1]-b[1]).map(x=>x[0])}
-  if(s) state=s; if(!state) return; renderDrives(); renderAct(); fitPanel(); }
+  if(s) state=s; if(!state) return; settleBusy(); renderDrives(); renderAct(); fitPanel(); }
 
 // The window is as tall as the panel (up to MAX_H). A menu or question that needs more gets `room`: only the see-through
 // window grows, the panel you see keeps its size.
@@ -136,8 +142,8 @@ async function menu(ev,items,x,y,owner){ev.preventDefault(); if(owner&&closeMenu
 async function ask(msg,o){asking=true; room=250; await fitPanel(); const r=await jmConfirm(msg,o); asking=false; room=0; fitPanel(); return r}
 
 function driveMenu(ev,row,x,y,owner){const id=row.dataset.id, m=state.mounts.find(d=>d.id===id); if(!m) return;
-  const on=m.status!=="disconnected";
-  const items=[["Open in Finder",()=>invoke("open_folder",{dir:m.dir})],[on?"Disconnect":"Connect",()=>invoke("toggle_mount",{id,on:!on})],
+  const on=isOn(m);
+  const items=[["Open in Finder",()=>invoke("open_folder",{dir:m.dir})],[on?"Disconnect":"Connect",()=>{busy[id]=!on; render(); invoke("toggle_mount",{id,on:!on}).catch(()=>{delete busy[id];render()})}],
     [isGoogle(m)?"Reload from Google Drive":"Reload",()=>invoke("refresh_mount",{id})],null,
     ["Drive settings…",()=>openWin("mount","id="+id)],["Upload templates…",()=>openWin("templates","mount="+id)],["Copy path",()=>invoke("copy_text",{text:m.dir})]];
   if(hasCache(m)) items.push(["Clear cache…",async()=>{if(await ask(clearCacheQuestion(m),{ok:"Clear cache"})) invoke("clear_cache",{id,notify:true}).catch(()=>{})}]);
@@ -150,7 +156,7 @@ $("drives").addEventListener("click",e=>{
   const mo=e.target.closest(".mo"); if(mo){const r=mo.getBoundingClientRect();e.stopPropagation();driveMenu(e,row,r.left-150,r.bottom+2,"drive "+row.dataset.id);return}
   if(e.target.closest(".t")){const m=state.mounts.find(d=>d.id===row.dataset.id); if(m) invoke("open_folder",{dir:m.dir})}});
 $("drives").addEventListener("change",async e=>{const i=e.target.closest(".sw"); if(!i) return; const id=i.closest(".d").dataset.id;
-  busy[id]=i.checked; setTimeout(()=>{delete busy[id];render()},8000);
+  const want=i.checked; busy[id]=want; render(); setTimeout(()=>{if(busy[id]===want){delete busy[id];render()}},180000);
   try{await invoke("toggle_mount",{id,on:i.checked})}catch(err){delete busy[id];render()}});
 // Drag a row to move the drive. Only rows of the same part (the list, or the opened fold) trade places. A drag never
 // becomes a click: the switch, "…" and opening in Finder only react to a plain click.

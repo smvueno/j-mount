@@ -1,3 +1,16 @@
+# v0.1.7: the on/off switch shows what really happens
+
+## Fixed
+
+- Switching a drive off could look broken: the switch went off, the dot stayed green, the switch jumped back on for a
+  moment and only then went off. Now the switch stays where you put it, and the row shows "Disconnecting…" (or
+  "Connecting…") with a pulsing dot until the drive really is off (or on).
+- Switching a drive on while it is still disconnecting now connects it once the disconnect has finished.
+- A drive that Finder is still looking at disconnects sooner (about 2 seconds instead of 6 before it is done anyway).
+  Files waiting to upload are never cut off.
+
+To update: quit J-MOUNT (your drives stay connected), replace the app with this one, start it.
+
 # v0.1.6: drives that freeze, the off switch, server drive memory
 
 ## Fixed
