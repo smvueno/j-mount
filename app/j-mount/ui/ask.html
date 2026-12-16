@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><title>J-MOUNT</title><link rel="stylesheet" href="app.css"></head><body>
+<!-- A yes/no question from J-MOUNT in its own window (src-tauri/src/ask.rs). Escape = Cancel, Enter = yes. -->
+<h1 id="head"></h1>
+<div class="hint" id="txt"></div>
+<div class="bar"><span style="flex:1"></span><button id="cancel">Cancel</button><button class="p" id="ok">OK</button></div>
+<script src="app.js"></script><script>
+const req=new URLSearchParams(location.search).get("req")||"";
+invoke("ask_prompt",{req}).then(p=>{
+  $("head").textContent=p.heading||"";$("txt").textContent=p.text||"";$("ok").textContent=p.yes||"OK";$("ok").focus();
+}).catch(e=>{fail(e);$("ok").disabled=true});
+$("cancel").onclick=async()=>{try{await invoke("ask_answer",{req,yes:false})}catch(e){} closeWin()};
+$("ok").onclick=async()=>{fail("");try{await invoke("ask_answer",{req,yes:true});closeWin()}catch(e){fail(e)}};
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&document.activeElement!==$("cancel")&&!$("ok").disabled)$("ok").click()});
+</script></body></html>

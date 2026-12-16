@@ -43,6 +43,8 @@ const R={
  safe_status:()=>({state:new URLSearchParams(location.search).get("__safe")||"off"}), safe_protect:async()=>{await new Promise(r=>setTimeout(r,1500));if(new URLSearchParams(location.search).get("__safefail"))throw "Some files are still uploading. Let them finish, then try again."},
  secret_prompt:()=>new URLSearchParams(location.search).get("__gone")?Promise.reject("This question is no longer open."):({field:"password",purpose:"add the mount “Office server” on the SFTP server “files.example.com” as “bob”",client:"claude-code"}),
  secret_answer:()=>null,
+ ask_prompt:()=>({heading:"“Team Files” is not connected",text:"Connect it and open this folder?",yes:"Connect"}),
+ ask_answer:()=>null,
  ai_info:()=>({program:"/Applications/J-MOUNT.app/Contents/MacOS/jmount",problem:new URLSearchParams(location.search).get("__aiprob")||null,today:+(new URLSearchParams(location.search).get("__aitoday")||14),last:"drive connect at 13:40",log:"/x/config/ai-log.jsonl"}),
  ai_pending:()=>{const n=new URLSearchParams(location.search).get("__ai"),L=[{job:"j1",client:"Claude Code",what:"wants to share \u201cWedding 2026-11\u201d with anna@example.com (can view)",since:1797000000},
    {job:"j2",client:"Claude Code",what:"wants to point Studio NAS at a different server (nas2.local) "+"and a very long explanation that goes on and on to see how it wraps in the narrow panel ".repeat(3),since:1797000300},

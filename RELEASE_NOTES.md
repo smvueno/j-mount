@@ -1,3 +1,14 @@
+# v0.1.11: questions you can always find
+
+## Fixed
+
+- **"Connect it and open this folder?"** (when you open a J-MOUNT shortcut to a mount that is off) is now a J-MOUNT
+  window. It comes to the front, J-MOUNT shows in the Dock while it is open, and a click on J-MOUNT in the Dock brings
+  it back if it got hidden behind other windows. Before, it could open behind other windows with no sign of J-MOUNT.
+- A minimised J-MOUNT window comes back when you click J-MOUNT in the Dock.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it.
+
 # v0.1.10: notifications at once, Finder keeps focus
 
 ## Fixed

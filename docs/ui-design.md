@@ -64,6 +64,11 @@ Buttons are a verb and an object in sentence case. Window titles are the plain n
 - Done: the green pill at the top (`saved("…")`). Nothing else.
 - Error: one red line above the button row (`fail("…")`, `fail("")` clears it). Dialogs (`jmConfirm`) are for questions
   only. `alert()` is redirected to `fail()`.
+- A question from the app itself (no window of ours open, e.g. a J-MOUNT shortcut to a mount that is off) opens the
+  "ask" window (ask.rs, ui/ask.html: heading, one line, Cancel + the action; closing it or 2 minutes without an answer
+  = Cancel). Never an osascript dialog: it is not J-MOUNT's, gets no Dock icon and can open behind other windows (user
+  2026-12-16: while any J-MOUNT window or question is open, J-MOUNT is in the Dock so it can be found). The one
+  exception is the message before the app runs at all (moved out of a download folder): osascript with `activate`.
 - Settings apply as they are changed; no Save button. A note says when a change applies on the next connect.
 
 ## Panel

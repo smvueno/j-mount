@@ -6,6 +6,7 @@
 mod actions;
 mod fav;
 mod aichan;
+mod ask;
 mod conn;
 mod names;
 mod safe;
@@ -68,7 +69,7 @@ fn install_copy(src: &std::path::Path, dst: &std::path::Path) {
 fn stop_if_translocated() {
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
     if !exe.contains("/AppTranslocation/") { return; }
-    let _ = Command::new("osascript").args(["-e", "display dialog \"Please move J-MOUNT into the Applications folder first (drag it there in Finder), then open it again.\" with title \"J-MOUNT\" buttons {\"OK\"} default button 1"]).status();
+    let _ = Command::new("osascript").args(["-e", "activate", "-e", "display dialog \"Please move J-MOUNT into the Applications folder first (drag it there in Finder), then open it again.\" with title \"J-MOUNT\" buttons {\"OK\"} default button 1"]).status();
     std::process::exit(0);
 }
 fn rconf() -> PathBuf { data_dir().join("config/rclone.conf") }
@@ -1232,9 +1233,7 @@ fn open_shortcut(id: &str, rel: &str) {
     let name = m["name"].as_str().unwrap_or(id).to_string();
     let Some(target) = shortcut_target(&dir, rel) else { return };
     if !is_mounted(&dir) {
-        let msg = format!("“{name}” is not connected.\n\nConnect it and open this folder?");
-        let yes = Command::new("osascript").args(["-e", "on run a", "-e", "display dialog (item 1 of a) with title \"J-MOUNT\" buttons {\"Cancel\", \"Connect\"} default button 2 cancel button 1", "-e", "end run", &msg])
-            .output().map(|o| o.status.success()).unwrap_or(false);
+        let yes = ask::ask(&format!("“{name}” is not connected"), "Connect it and open this folder?", "Connect", Duration::from_secs(120));
         if !yes { return; }
         if needs_vpn(&m) && !vpn_active() { notify_always("J-MOUNT", &format!("“{name}” only connects on VPN. Turn the VPN on first.")); return; }
         if let Err(e) = toggle_mount(id.to_string(), true) { notify_always("J-MOUNT", &e); return; }
@@ -1489,6 +1488,7 @@ const WINDOWS: &[(&str, &str, &str, f64, f64)] = &[
     ("setup",     "setup.html",        "Setup",              520.0, 560.0),
     ("key",       "key.html",          "Google sign-in key", 480.0, 420.0),
     ("secret",    "secret.html",       "Password",           440.0, 320.0),
+    ("ask",       "ask.html",          "J-MOUNT",            440.0, 240.0),
     ("share",     "share.html",        "Share",              480.0, 640.0),
     ("upload",    "upload.html",       "Upload",             540.0, 600.0),
 ];
@@ -1568,7 +1568,7 @@ fn main() {
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![get_state, toggle_mount, get_mount, save_mount, order_mounts, remove_mount, get_app, save_app,
-            save_google_key, wizard_signin, wizard_drives, wizard_folders, wizard_create, wizard_cancel, conn::conn_test, conn::conn_create, conn::conn_info, conn::conn_update, secrets::secret_prompt, secrets::secret_answer, safe::safe_status, safe::safe_protect, choose_file, google_key_set, connect_and_open, share_info, share_change, open_url, setup_status, setup_action, setup_done, uninstall, show_me, refresh_mount, remove_check, disconnect_wait, clear_cache, get_history, reveal, clear_history, open_folder, copy_text, open_win, quit,
+            save_google_key, wizard_signin, wizard_drives, wizard_folders, wizard_create, wizard_cancel, conn::conn_test, conn::conn_create, conn::conn_info, conn::conn_update, secrets::secret_prompt, secrets::secret_answer, ask::ask_prompt, ask::ask_answer, safe::safe_status, safe::safe_protect, choose_file, google_key_set, connect_and_open, share_info, share_change, open_url, setup_status, setup_action, setup_done, uninstall, show_me, refresh_mount, remove_check, disconnect_wait, clear_cache, get_history, reveal, clear_history, open_folder, copy_text, open_win, quit,
             uploads::tpl_list, uploads::tpl_save, uploads::tpl_delete, uploads::tpl_try, uploads::part_save, uploads::part_delete, uploads::file_facts, uploads::name_examples, uploads::name_learn, uploads::name_read, uploads::pick_path, uploads::upload_targets, uploads::upload_dry_run, uploads::upload_start, uploads::upload_cancel,
             aichan::ai_pending, aichan::ai_decide, ai_info])
         .setup(|app| {
@@ -1727,7 +1727,24 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while running J-MOUNT")
         // no AI socket outlives the app
-        .run(|_, e| if let tauri::RunEvent::Exit = e { aichan::stop(); });
+        .run(|app, e| {
+            match e {
+                tauri::RunEvent::Exit => aichan::stop(),
+                // a Dock click: bring back minimised J-MOUNT windows (never the popover). Not gated on
+                // has_visible_windows: the menu-bar icon may count as a visible window. Buried windows come forward anyway.
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { .. } => {
+                    let mut first = None;
+                    for (label, w) in app.webview_windows() {
+                        if label == "popover" || !w.is_minimized().unwrap_or(false) { continue; }
+                        let _ = w.unminimize(); let _ = w.show();
+                        first.get_or_insert(w);
+                    }
+                    if let Some(w) = first { let _ = w.set_focus(); }
+                }
+                _ => {}
+            }
+        });
 }
 
 #[cfg(test)]
