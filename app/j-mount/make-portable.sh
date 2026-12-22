@@ -12,6 +12,8 @@ APP=dist/J-MOUNT.app
 # remove the builder's signature first: signing over it ad hoc leaves the old certificate (its name) in the files
 for f in "$APP/Contents/Resources/bin/rclone" "$APP/Contents/Resources/bin/jm-fileinfo" \
          "$APP/Contents/PlugIns/JMountFinder.appex/Contents/MacOS/JMountFinder" "$APP/Contents/MacOS/j-mount" \
+         "$APP/Contents/Helpers/J-MOUNT Disks.app/Contents/PlugIns/JMountDisks.appex/Contents/MacOS/JMountDisks" \
+         "$APP/Contents/Helpers/J-MOUNT Disks.app/Contents/MacOS/J-MOUNT Disks" \
          "$APP/Contents/MacOS/jmount"; do
   codesign --remove-signature "$f"
 done
@@ -19,6 +21,8 @@ codesign --force -s - "$APP/Contents/Resources/bin/rclone"
 codesign --force -s - "$APP/Contents/Resources/bin/jm-fileinfo"
 codesign --force -s - "$APP/Contents/MacOS/jmount"
 codesign --force -s - --entitlements finder/ext.entitlements "$APP/Contents/PlugIns/JMountFinder.appex"
+codesign --force -s - --entitlements finder/ext.entitlements "$APP/Contents/Helpers/J-MOUNT Disks.app/Contents/PlugIns/JMountDisks.appex"
+codesign --force -s - "$APP/Contents/Helpers/J-MOUNT Disks.app"
 codesign --force -s - "$APP"
 codesign --verify --deep --strict "$APP"
 (cd dist && ditto -c -k --keepParent J-MOUNT.app J-MOUNT.zip)

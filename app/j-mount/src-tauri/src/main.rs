@@ -1278,6 +1278,21 @@ fn refresh_mount(id: String) -> Result<(), String> {
 
 // ---------- setup guide & uninstall ----------
 const EXT_ID: &str = "com.jmount.app.finder";
+/// The same Finder extension a second time, for external disks. It sits in a tiny helper app that names the standard
+/// disk symbol, so Finder does not draw J-MOUNT's symbol on a USB disk (docs/finder.md rule 9). It follows EXT_ID.
+const DISKS_EXT_ID: &str = "com.jmount.app.disks";
+const DISKS_HELPER: &str = "Helpers/J-MOUNT Disks.app";
+const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+/// Both extensions inside the app at `contents` (…/J-MOUNT.app/Contents): (id, appex, helper app to register first).
+fn finder_exts(contents: &std::path::Path) -> [(&'static str, PathBuf, Option<PathBuf>); 2] {
+    let helper = contents.join(DISKS_HELPER);
+    [(EXT_ID, contents.join("PlugIns/JMountFinder.appex"), None),
+     (DISKS_EXT_ID, helper.join("Contents/PlugIns/JMountDisks.appex"), Some(helper))]
+}
+fn ext_state(id: &str) -> &'static str {
+    let o = Command::new("pluginkit").args(["-m", "-i", id]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    if o.trim().is_empty() { "missing" } else if o.trim_start().starts_with('+') { "on" } else { "off" }
+}
 fn home() -> PathBuf { PathBuf::from(std::env::var("HOME").unwrap_or_default()) }
 fn qa_path() -> PathBuf { home().join("Library/Services/J-MOUNT Share.workflow") }
 fn qa_upload_path() -> PathBuf { home().join("Library/Services/Upload with J-MOUNT.workflow") }
@@ -1287,10 +1302,7 @@ fn qa_remove() {
     for p in [qa_path(), qa_upload_path()] { if p.exists() { any = true; let _ = std::fs::remove_dir_all(p); } }
     if any { let _ = Command::new("/System/Library/CoreServices/pbs").arg("-flush").status(); }
 }
-fn finder_ext_state() -> &'static str {
-    let o = Command::new("pluginkit").args(["-m", "-i", EXT_ID]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-    if o.trim().is_empty() { "missing" } else if o.trim_start().starts_with('+') || o.starts_with('+') { "on" } else { "off" }
-}
+fn finder_ext_state() -> &'static str { ext_state(EXT_ID) }
 
 /// Can J-MOUNT actually read a connected mount? ("ok" / "denied" = stale or missing macOS permission / "none" = nothing connected)
 fn volume_access() -> &'static str {
@@ -1344,6 +1356,7 @@ fn setup_action(app: AppHandle, what: String) -> Result<(), String> {
     match what.as_str() {
         "finderExt" => {
             let _ = Command::new("pluginkit").args(["-e", "use", "-i", EXT_ID]).status();
+            let _ = Command::new("pluginkit").args(["-e", "use", "-i", DISKS_EXT_ID]).status();
             if finder_ext_state() != "on" {
                 let _ = Command::new("open").arg("x-apple.systempreferences:com.apple.ExtensionsPreferences").spawn();
             } else { let _ = Command::new("killall").arg("Finder").status(); }
@@ -1386,14 +1399,23 @@ fn setup_reason(a: &Value, volume: &str, ext: &str) -> Option<&'static str> {
     if a["setupRev"].as_u64().unwrap_or(SETUP_REV) < SETUP_REV { return Some("update"); }
     None
 }
-/// After an update macOS can forget the bundled Finder extension: register and enable it again, silently.
+/// After an update macOS can forget the bundled Finder extensions: register and enable them again, silently.
+/// The main one at once (the setup check that follows reads its state); then both in the background, a few times:
+/// macOS drops the helper's extension again when it re-reads a replaced app.
 fn heal_finder_ext() {
-    if finder_ext_state() == "on" { return; }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(appex) = exe.parent().and_then(|p| p.parent()).map(|c| c.join("PlugIns/JMountFinder.appex")).filter(|p| p.exists()) {
-            let _ = Command::new("pluginkit").arg("-a").arg(&appex).status();
-            if app_settings()["wantFinderExt"].as_bool().unwrap_or(true) { let _ = Command::new("pluginkit").args(["-e", "use", "-i", EXT_ID]).status(); }
-        }
+    heal_finder_ext_once(true);
+    thread::spawn(|| for _ in 0..5 { heal_finder_ext_once(false); thread::sleep(Duration::from_secs(6)); });
+}
+fn heal_finder_ext_once(main_only: bool) {
+    let Some(contents) = std::env::current_exe().ok().and_then(|e| e.parent().and_then(|p| p.parent()).map(|c| c.to_path_buf())) else { return };
+    let want = app_settings()["wantFinderExt"].as_bool().unwrap_or(true);
+    for (id, appex, helper) in finder_exts(&contents) {
+        if (main_only && helper.is_some()) || ext_state(id) == "on" || !appex.exists() { continue; }
+        // The extension inside the helper app is only accepted once macOS knows the helper app, and that takes a moment:
+        // `pluginkit -a` straight after `lsregister -f` is dropped again, and without lsregister it is never accepted.
+        if let Some(h) = helper { let _ = Command::new(LSREGISTER).arg("-f").arg(&h).status(); thread::sleep(Duration::from_secs(3)); }
+        let _ = Command::new("pluginkit").arg("-a").arg(&appex).status();
+        if want { let _ = Command::new("pluginkit").args(["-e", "use", "-i", id]).status(); }
     }
 }
 static SETUP_SHOWN: Mutex<bool> = Mutex::new(false);
@@ -1418,10 +1440,9 @@ fn uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
     if fav::any_shown() { thread::sleep(Duration::from_secs(2)); fav::sync(); }
     let _ = app.autolaunch().disable();
     let _ = Command::new("pluginkit").args(["-e", "ignore", "-i", EXT_ID]).status();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(app_dir) = exe.ancestors().find(|p| p.extension().map(|e| e == "app").unwrap_or(false)) {
-            let _ = Command::new("pluginkit").arg("-r").arg(app_dir.join("Contents/PlugIns/JMountFinder.appex")).status();
-        }
+    let _ = Command::new("pluginkit").args(["-e", "ignore", "-i", DISKS_EXT_ID]).status();
+    if let Some(contents) = std::env::current_exe().ok().and_then(|e| e.parent().and_then(|p| p.parent()).map(|c| c.to_path_buf())) {
+        for (_, appex, _) in finder_exts(&contents) { let _ = Command::new("pluginkit").arg("-r").arg(appex).status(); }
     }
     qa_remove();
     if remove_data {

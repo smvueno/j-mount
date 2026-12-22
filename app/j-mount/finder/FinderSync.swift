@@ -1,6 +1,11 @@
 // J-MOUNT Finder extension: adds "J-MOUNT ▸" to the right-click menu.
 //  - inside J-MOUNT drives: Share, links, refresh (files, folders, empty space)
-//  - on local files/folders under the home folder or /Volumes: one item per upload template + "Choose Template and Preview…"
+//  - on local files/folders under the home folder or on an external disk: one item per upload template +
+//    "Choose Template and Preview…"
+// Built twice (build-app.sh, docs/finder.md rule 9): Finder draws one sidebar symbol on every folder an extension
+// registers, taken from the app that extension sits in. JMountFinder (in J-MOUNT: its own symbol) registers the mounts
+// and the home folder; JMountDisks (-D DISKS, in the helper app "J-MOUNT Disks": the standard disk symbol) registers
+// external disks, so they keep their normal look.
 // Actions are handed to the J-MOUNT app via jmount:// URLs.
 import Cocoa
 import FinderSync
@@ -56,20 +61,25 @@ class FinderSync: FIFinderSync {
         do {
             let d = try Data(contentsOf: URL(fileURLWithPath: Self.mountsFile))
             a = (try JSONSerialization.jsonObject(with: d) as? [[String: Any]]) ?? []
-        } catch { /* unreadable: still watch home + /Volumes below */ }
+        } catch { /* unreadable: still watch home below */ }
         drives = a.compactMap { m in
             guard let dir = m["dir"] as? String else { return nil }
             let p = (m["provider"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "drive"
             let caps = m["caps"] as? [String: Any]
             return Drive(name: (m["name"] as? String) ?? "mount", dir: dir, provider: p, link: caps?["link"] as? Bool ?? (p == "drive"), people: caps?["people"] as? Bool ?? (p == "drive"))
         }
-        // drives + the home folder + external volumes (upload menu). Badges are never drawn, so watching is cheap.
-        // Watching "/Volumes" alone does not reach into the disks mounted there: each disk has to be listed itself.
-        let disks = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [])
-            .filter { $0.path.hasPrefix("/Volumes/") }
+        // Badges are never drawn, so watching is cheap.
+#if DISKS
+        // external disks only (upload menu). Watching "/Volumes" alone does not reach into the disks mounted there.
+        let dirs = Set(Self.externalDisks().map { URL(fileURLWithPath: $0) })
+#else
+        // mounts + the home folder (upload menu).
+        // NEVER register a disk that is not ours here (USB, other apps' mounts, anything in /Volumes): Finder draws
+        // J-MOUNT's symbol on every folder this extension registers. External disks belong to JMountDisks.
         // Each mount's own folder must be listed: without it the menu is missing inside the mount. Finder then draws the
         // drive's sidebar favourite from the app's CFBundleSymbolName (src-tauri/Info.plist), see docs/ui-design.md.
-        let dirs = Set(drives.map { URL(fileURLWithPath: $0.dir) } + [URL(fileURLWithPath: Self.home), URL(fileURLWithPath: "/Volumes")] + disks)
+        let dirs = Set(drives.map { URL(fileURLWithPath: $0.dir) } + [URL(fileURLWithPath: Self.home)])
+#endif
         let sig = signature(of: drives.map { $0.dir })
         let c = FIFinderSyncController.default()
         let same = dirs == c.directoryURLs
@@ -83,6 +93,25 @@ class FinderSync: FIFinderSync {
         mountSignature = sig; assigned = true
         let list = dirs.map { $0.absoluteString }.sorted().joined(separator: " ")
         Self.log.notice("directoryURLs assigned: \(dirs.count, privacy: .public) urls, reason \(reason, privacy: .public), remount \(remounted, privacy: .public), mounts [\(sig, privacy: .public)] urls [\(list, privacy: .public)]")
+    }
+
+    /// Disks Finder shows with the standard external-disk symbol: local (never a network mount, so asking about one
+    /// cannot hang), visible, under /Volumes, not internal. From the kernel's mount table, like signature(of:).
+    static func externalDisks() -> [String] {
+        var buf: UnsafeMutablePointer<statfs>?
+        let n = getmntinfo(&buf, MNT_NOWAIT)
+        guard n > 0, let b = buf else { return [] }
+        var out: [String] = []
+        for i in 0..<Int(n) {
+            var e = b[i]
+            guard e.f_flags & UInt32(MNT_LOCAL) != 0, e.f_flags & UInt32(MNT_DONTBROWSE) == 0 else { continue }
+            let on = withUnsafePointer(to: &e.f_mntonname) { $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) } }
+            guard on.hasPrefix("/Volumes/") else { continue }
+            let v = try? URL(fileURLWithPath: on).resourceValues(forKeys: [.volumeIsInternalKey])
+            if v?.volumeIsInternal == true { continue }
+            out.append(on)
+        }
+        return out
     }
 
     /// The mount a path is in (the longest matching folder wins).
@@ -147,7 +176,11 @@ class FinderSync: FIFinderSync {
         uploadPick = pick
         menuTemplates = []
         let p = pick.items.isEmpty ? pick.folder.path : pick.folder.path + "/" + pick.items[0]
-        guard p.hasPrefix(Self.home + "/") || p.hasPrefix("/Volumes/") else { return menu }
+#if DISKS
+        guard p.hasPrefix("/Volumes/") else { return menu }
+#else
+        guard p.hasPrefix(Self.home + "/") else { return menu }
+#endif
         let sub = NSMenu(title: "J-MOUNT")
         let head = NSMenuItem(title: pick.items.isEmpty ? "Upload This Folder" : pick.items.count == 1 ? "Upload This Item" : "Upload \(pick.items.count) Selected Items", action: nil, keyEquivalent: ""); head.isEnabled = false; sub.addItem(head)
         for t in templates() {

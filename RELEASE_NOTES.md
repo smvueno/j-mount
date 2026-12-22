@@ -1,3 +1,16 @@
+# v0.1.12: USB disks keep their own icon
+
+## Fixed
+
+- **A USB disk no longer gets J-MOUNT's cloud symbol** in Finder's sidebar. Only the mounts J-MOUNT makes show it; an
+  external disk looks like any external disk again. If a disk still shows the old symbol after the update, eject and
+  reconnect it once.
+- The J-MOUNT right-click menu (upload with a template) keeps working on external disks. It now comes from a second
+  small Finder extension, "J-MOUNT Disks", which J-MOUNT switches on together with the first one. System Settings →
+  Login Items & Extensions lists both.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it.
+
 # v0.1.11: questions you can always find
 
 ## Fixed

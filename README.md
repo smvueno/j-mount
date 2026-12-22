@@ -150,7 +150,7 @@ mostly for myself, and now I share it.
 
 > **Work in progress, usable today. I use it every day.**
 >
-> - It is an early public preview, version 0.1.11.
+> - It is an early public preview, version 0.1.12.
 > - Apple Silicon only. I have tested on macOS 15 (Sequoia) only. The app is set to need macOS 14 or newer, but I
 >   have not tried 14 or 26.
 > - It is not notarized by Apple, so macOS asks you once to allow it. See below.
@@ -168,7 +168,7 @@ mostly for myself, and now I share it.
    open **System Settings > Privacy & Security**, scroll down to the Security part, and click **Open Anyway**
    next to J-MOUNT. Confirm. You only do this once.
 4. J-MOUNT lives in the menu bar (the cloud icon). A setup guide lists the one-time steps and ticks each one off.
-5. **Turn on the Finder extension.** In System Settings, find Extensions and switch on **J-MOUNT Finder**. This
+5. **Turn on the Finder extension.** In System Settings, find Extensions and switch on **J-MOUNT Finder** and **J-MOUNT Disks** (the second one puts the menu on external disks). This
    gives you the J-MOUNT entry when you right-click inside a mount. The setup guide has a button for it.
 6. Add your first mount with the "+" button. For Google Drive, read the next section first.
 
