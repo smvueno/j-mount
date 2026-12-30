@@ -78,7 +78,9 @@ OneDrive …). The user wants all of them available in J-MOUNT, with the same sa
 - Errors reach the user as one of five sentences (`conn::friendly`); add real error texts there with a test.
 
 ## Choosing the folder (2026-12-30)
-After the connection test the add window lists the server's folders and the user picks where the mount starts: "Home
+A folder filled in on the form means the user knows the place: after the connection test the mount is added at once, no list
+(user 2026-12-30); the button then says "Add mount" instead of "Connect". WebDAV always goes this way. With the folder left
+empty the add window lists the server's folders and the user picks where the mount starts: "Home
 folder" or "Whole server" (SMB: the share), down by clicking a folder, up with "Up" or the path. "Change…" has the same
 list behind "Choose…" next to the folder field; it only fills the field, Save does the change. WebDAV has no list: its folder is part of the address.
 - `conn_folders` lists only a sign-in that passed its test and is no mount yet; `conn_test_saved` makes one from a

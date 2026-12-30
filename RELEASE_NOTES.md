@@ -1,3 +1,15 @@
+# v0.1.14: adding a server is quicker
+
+## Changed
+
+- **Know the folder already? The mount is added right away.** Fill in the folder when you add an SFTP, FTP or Windows
+  share (just `/` is the whole server on SFTP and FTP), press Add mount, and it is added as soon as the connection is
+  checked. Leave the folder empty and J-MOUNT shows the list to choose from, as before.
+- If the folder you typed cannot be opened, the list opens so you can pick another one.
+- WebDAV mounts are added right after the check too.
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it.
+
 # v0.1.13: choose any folder on your server
 
 ## New
