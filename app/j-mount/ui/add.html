@@ -15,6 +15,9 @@
 .sp1{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);margin:0 auto 10px;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
 .ok{color:var(--ok);font-weight:600;font-size:15px}
 .bar .sp{flex:1}
+.nav1{display:flex;align-items:center;gap:8px;margin:10px 2px 6px;min-height:26px}.nav1 .crumb{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+.nav1 button{padding:2px 10px}.dir span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.note1{padding:10px 12px;color:var(--mut)}.note1.bad{color:var(--err)}
+.at{margin:12px 4px 0;overflow-wrap:anywhere}.fld{display:flex;gap:8px}.fld input{flex:1;min-width:0}.fld button{flex:none}
 </style></head><body>
 <h1 id="h">Add mount</h1><div class="hint" id="step">What do you want to connect?</div>
 
@@ -34,6 +37,12 @@
  <div class="quiet" id="rnote" style="margin:10px 4px 0"></div>
  <div class="bar"><button id="br">Back</button><span class="sp"></span><button id="cr">Cancel</button><button class="p" id="nr">Add mount</button></div></div>
 
+<div id="dir" class="pane" hidden><div class="ok" style="font-size:13px;margin:8px 2px 10px">✓ Connected</div>
+ <span class="seg" id="dtop"><span data-top="">Home folder</span><span data-top="/">Whole server</span></span>
+ <div class="nav1" id="dnav"></div><div class="card list grow" id="dlist" style="--grow-max:260px;min-height:220px"></div>
+ <div class="at" id="dat"></div><div class="quiet" id="dnote" style="margin:4px 4px 0"></div>
+ <div class="bar"><button id="bd">Back</button><span class="sp"></span><button id="cd">Cancel</button><button class="p" id="nd">Add mount</button></div></div>
+
 <div id="s2" hidden><div class="card big" id="signin"><b>Waiting for Google sign-in…</b><p>A browser window opened. Sign in with the account whose Google Drive you want to add, and allow access. Then come back here.</p></div>
  <div class="bar"><button id="c2">Cancel</button></div></div>
 <div id="s3" class="pane" hidden><h2>Google Drive</h2><div class="card list" id="drives"></div>
@@ -45,11 +54,12 @@ let SAVED="Saved on this Mac only, scrambled.";
 // encrypted already, or (no mount yet) encrypted from this first sign-in on
 Promise.all([invoke("safe_status"),invoke("get_state")]).then(([a,s])=>{if(a.state==="on"||a.state==="busy"||(a.state==="off"&&!(s.mounts||[]).length))SAVED="Saved encrypted on this Mac."}).catch(()=>{});
 const NOLINK="This kind of mount has no share links, so Share and Copy link are not shown for it.";
+const PICKLATER="Optional: you can pick it from a list after connecting.";
 const T=(k,l,ph,h)=>({k,l,t:"t",ph:ph||"",h:h||""}), P=(k,l)=>({k,l,t:"p"});
 const NAME=T("name","Name","Office server","How it will appear in Finder");
 // a port: the common ones to pick from, and "Other…" to type one
 const PORT=o=>({k:"port",l:"Port",t:"port",o});
-const FOLDER=h=>T("folder","Folder on the server","",h);
+const FOLDER=h=>({...T("folder","Folder on the server","",EDIT?h:PICKLATER),pick:1});
 // kinds: n = title, s = under the tile, c = tile colour token, g = tile glyph, f = fields(V) -> list, p = params(V) -> what conn_test gets
 const KINDS={
  gdrive:{n:"Google Drive",c:"--acc",g:"G",f:()=>[NAME]},
@@ -57,11 +67,11 @@ const KINDS={
   f:v=>[NAME,T("host","Server","files.example.com"),PORT([["22","22 · standard"],["2222","2222"]]),T("user","User name"),
    {k:"auth",l:"Sign in with",t:"seg",o:["Password","Key file"]},
    ...(v.auth?[{k:"key_file",l:"Key file",t:"file"},P("key_file_pass","Key password (optional)")]:[P("pass","Password")]),
-   FOLDER("Leave empty for your home folder.")],
+   FOLDER("Empty: your home folder. Start with / for anywhere on the server, like /var/www. Just / is the whole server.")],
   p:v=>({host:v.host,port:v.port,user:v.user,...(v.auth?{key_file:v.key_file,key_file_pass:v.key_file_pass}:{pass:v.pass})})},
  ftp:{n:"FTP",def:{port:"21"},s:"Older file servers",c:"--warn",g:"↕",
   f:()=>[NAME,T("host","Server","ftp.example.com"),PORT([["21","21 · standard"],["2121","2121"]]),T("user","User name"),P("pass","Password"),
-   {k:"tls",l:"Secure connection (TLS)",t:"c"},FOLDER("Leave empty for the top folder.")],
+   {k:"tls",l:"Secure connection (TLS)",t:"c"},FOLDER("Empty: the folder you land in. Start with / for a path from the top of the server.")],
   p:v=>({host:v.host,port:v.port,user:v.user,pass:v.pass,tls:!!v.tls})},
  webdav:{n:"WebDAV",def:{port:"443"},s:"Nextcloud, ownCloud, SharePoint",c:"--acc",g:"W",nofolder:1,
   f:()=>[NAME,T("url","Address","cloud.example.com","With the folder path, if your provider gives one."),
@@ -71,7 +81,7 @@ const KINDS={
   p:v=>({url:davUrl(v.url,v.port),vendor:v.vendor||"nextcloud",user:v.user,pass:v.pass})},
  smb:{n:"Windows share (SMB)",s:"A shared folder on a PC or NAS",c:"--mut",g:"▦",
   f:()=>[NAME,T("host","Server","nas.local"),T("share","Share name","Photos"),T("user","User name"),P("pass","Password"),
-   T("domain","Domain (optional)","WORKGROUP"),T("folder","Folder in the share","","Leave empty for the top of the share.")],
+   T("domain","Domain (optional)","WORKGROUP"),{...FOLDER("Leave empty for the top of the share."),l:"Folder in the share"}],
   p:v=>({host:v.host,share:v.share,user:v.user,pass:v.pass,domain:v.domain})}
 };
 // address + chosen port → one address. No "https://" typed means https; a port typed in the address itself wins.
@@ -81,11 +91,11 @@ function davUrl(a,port){a=(a||"").trim();if(!a)return "";
     return u.href}catch(e){return a}}
 const ORDER=["gdrive","sftp","ftp","webdav","smb"];
 let kind="", V={}, remote="", drive="", path=[], at="pick";   // at = the screen showing; path = [{id,name}]
-const SECTIONS=["pick","form","gkey","chk","res","s2","s3"];
+const SECTIONS=["pick","form","gkey","chk","res","dir","s2","s3"];
 function show(id,h,hint){at=id;SECTIONS.forEach(s=>$(s).hidden=s!==id);$("h").textContent=h;$("step").textContent=hint;fail("");setTimeout(fit,20)}
 async function dropRemote(){if(remote){const r=remote;remote="";try{await invoke("wizard_cancel",{remote:r})}catch(e){console.error(e)}}}
 const cancel=async()=>{await dropRemote();closeWin()};
-["cp","cf","ck","cc","cr","c2","c3"].forEach(i=>$(i).onclick=cancel);
+["cp","cf","ck","cc","cr","cd","c2","c3"].forEach(i=>$(i).onclick=cancel);
 
 // ---- 1: what to connect ----
 $("tiles").innerHTML=ORDER.map(id=>{const k=KINDS[id];return `<div class="tile" data-k="${id}"><div class="ic" style="background:var(${k.c})">${k.g}</div>${esc(k.n)}${k.s?`<small>${esc(k.s)}</small>`:""}</div>`}).join("");
@@ -113,7 +123,8 @@ function toForm(){const k=KINDS[kind];
 function row(f){const v=V[f.k], l=`<label>${esc(f.l)}</label>`;
   if(f.t==="c")return `<div class="f"><label style="flex:1">${esc(f.l)}</label><input type="checkbox" data-k="${f.k}"${v?" checked":""}></div>`;
   let c="";
-  if(f.t==="t")c=`<input type="text" data-k="${f.k}" value="${esc(v||"")}" placeholder="${esc(f.ph)}">`;
+  if(f.t==="t"){c=`<input type="text" data-k="${f.k}" value="${esc(v||"")}" placeholder="${esc(f.ph)}">`;
+    if(f.pick&&EDIT)c=`<div class="fld">${c}<button type="button" data-pick="1">Choose…</button></div>`}
   else if(f.t==="n")c=`<input type="text" class="sm" inputmode="numeric" data-k="${f.k}" value="${esc(v??f.d)}">`;
   else if(f.t==="port"){const other=V.portOther||!f.o.some(o=>o[0]===v);
     c=`<div class="pt"><select data-port="1">${f.o.map(o=>`<option value="${o[0]}"${!other&&v===o[0]?" selected":""}>${esc(o[1])}</option>`).join("")}<option value=""${other?" selected":""}>Other…</option></select>${other?`<input type="text" class="sm" inputmode="numeric" data-k="port" value="${esc(v||"")}" placeholder="Port">`:""}</div>`}
@@ -128,6 +139,7 @@ function draw(){$("rows").innerHTML=KINDS[kind].f(V).filter(f=>!(EDIT&&f.k==="na
     if(V.portOther)$("rows").querySelector('[data-k="port"]').focus()});
   $("rows").querySelectorAll("[data-file]").forEach(e=>e.onclick=async()=>{const k=e.dataset.file;
     try{const p=await invoke("choose_file",{start:""});if(p&&at==="form"){V[k]=p;draw()}}catch(x){fail(x)}});
+  $("rows").querySelectorAll("[data-pick]").forEach(e=>e.onclick=testServer);
   const first=$("rows").querySelector("input");if(first&&!V.name&&!V.portOther)first.focus()}
 $("rows").addEventListener("input",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
 $("rows").addEventListener("change",e=>{const k=e.target.dataset.k;if(k)V[k]=e.target.type==="checkbox"?e.target.checked:e.target.value});
@@ -143,14 +155,56 @@ function params(){const o={};
     if(t!=="")o[a]=t}
   return o}
 async function testServer(){fail("");const k=KINDS[kind],folder=k.nofolder?"":(V.folder||"").trim(),mine=kind;
-  show("chk",k.n,"Checking the connection…");
-  try{const r=await invoke("conn_test",{kind,params:params(),folder});
+  const test=f=>EDIT?invoke("conn_test_saved",{id:EDIT,params:params(),folder:f}):invoke("conn_test",{kind,params:params(),folder:f});
+  show("chk",EDIT?"Change connection":k.n,"Checking the connection…");$("cc").disabled=false;$("kc").textContent=EDIT?"Use this folder":"Add mount";
+  try{let r,retried=false;
+    // a folder that is wrong is no reason to stop: the list opens and shows what is there. Any other error (a password) is never tried twice
+    try{r=await test(folder)}catch(e){if(at!=="chk"||kind!==mine)return;if(!folder||!/that folder/i.test(String(e)))throw e;retried=true;r=await test("")}
     if(at!=="chk"||kind!==mine){try{await invoke("wizard_cancel",{remote:r.remote})}catch(e){}return}   // cancelled while it ran
-    remote=r.remote;const n=+r.folders||0;
+    remote=r.remote;if(!k.nofolder){openDirs(folder);if(retried)tested=null;return}
+    const n=+r.folders||0;
     $("rtxt").textContent=n?`Connected. ${n===1?"1 folder":n+" folders"} found.`:"Connected. The folder is empty.";
     $("rsub").textContent=`${V.name.trim()} will appear in Finder.`;$("rnote").textContent=NOLINK;
     show("res",k.n,"The connection works.")}
   catch(e){if(at!=="chk"||kind!==mine)return;toForm();fail(e)}}
+// ---- server: choose where the mount starts. DIR = {top:"" (home folder) or "/" (whole server), path:[names]} ----
+let DIR={top:"",path:[]}, SEEN=new Map(), turn=0, moved=0, tested="";
+const dirText=()=>DIR.top+DIR.path.join("/");   // what conn_test and conn_update take as folder
+function openDirs(folder){const k=KINDS[kind],smb=kind==="smb";SEEN=new Map();
+  DIR={top:!smb&&folder.startsWith("/")?"/":"",path:folder.split("/").filter(Boolean)};tested=dirText();
+  show("dir",EDIT?"Change connection":k.n,"Choose where the mount starts.");
+  $("dtop").hidden=smb;$("nd").textContent=EDIT?"Use this folder":"Add mount";$("dnote").textContent=EDIT?"":NOLINK;goDir(DIR.top,DIR.path)}
+$("dtop").querySelectorAll("span").forEach(s=>s.onclick=()=>goDir(s.dataset.top,[]));
+async function goDir(top,path){DIR={top,path};fail("");const my=++turn,key=dirText();moved=Date.now();
+  $("dtop").querySelectorAll("span").forEach(s=>s.classList.toggle("on",s.dataset.top===top));
+  const first=kind==="smb"?(V.share||"Share"):top?"Server":"Home folder";
+  // drawn anew each time, so the double-click guard does not hold back a second step up
+  const up=el("button",null,"↑ Up");up.disabled=!path.length;up.onclick=()=>goDir(top,path.slice(0,-1));
+  const c=el("div","crumb");[first,...path].forEach((n,i)=>{if(i)c.append(" / ");const a=el("a",null,n);a.onclick=()=>goDir(top,path.slice(0,i));c.append(a)});
+  $("dnav").replaceChildren(up,c);
+  $("dat").innerHTML=`${esc(EDIT?DRIVE:V.name.trim())} will open at <b>${esc(top||!path.length?(top?key:first):first+"/"+path.join("/"))}</b>`;
+  const note=(t,bad)=>$("dlist").replaceChildren(el("div","note1"+(bad?" bad":""),t));
+  let a=SEEN.get(key);$("nd").disabled=!a;
+  if(!a){note("Loading…");try{a=await invoke("conn_folders",{remote,params:params(),folder:key})}catch(e){if(my===turn&&at==="dir"){note(String(e),1);$("dat").textContent="Choose another folder."}return}
+    if(my!==turn||at!=="dir")return;SEEN.set(key,a);$("nd").disabled=false}
+  if(!a.length){note("No folders in here.");return}
+  $("dlist").replaceChildren(...a.map(n=>{const d=el("div","item dir");d.append(el("span",null,"📁 "+n),el("span",null,"›"));
+    d.onclick=()=>{if(Date.now()-moved>400)goDir(top,[...path,n])};return d}));   // the second half of a double-click must not open what came under the mouse
+  $("dlist").scrollTop=0;fit()}
+$("bd").onclick=async()=>{turn++;if(!EDIT)V.folder=dirText();toForm();await dropRemote()};
+$("nd").onclick=async()=>{const folder=dirText();
+  if(EDIT){turn++;V.folder=folder;toForm();await dropRemote();return}
+  turn++;show("chk",KINDS[kind].n,"Adding the mount…");
+  const back=()=>{show("dir",KINDS[kind].n,"Choose where the mount starts.");$("nd").disabled=false};
+  try{
+    if(folder!==tested){   // the sign-in is made again for this folder (the old one is cleaned up by the test)
+      const r=await invoke("conn_test",{kind,params:params(),folder});
+      if(at!=="chk"){try{await invoke("wizard_cancel",{remote:r.remote})}catch(e){}return}
+      remote=r.remote;tested=folder}
+    const id=await createDrive(f=>invoke("conn_create",{name:V.name.trim(),remote,force:f}),"on the server");
+    if(id==null){back();return}
+    remote="";await invoke("connect_and_open",{id});closeWin()}
+  catch(e){if(at!=="chk")return;back();fail(e)}};
 $("br").onclick=async()=>{await dropRemote();toForm()};
 $("nr").onclick=async()=>{$("nr").disabled=true;
   try{const id=await createDrive(f=>invoke("conn_create",{name:V.name.trim(),remote,force:f}),"on the server");
@@ -204,6 +258,7 @@ window.JM_BACK=()=>{
   if(at==="form"){if(EDIT)return false;toPick();return true}
   if(at==="gkey"){clearInterval(keyT);toPick();return true}
   if(at==="res"){$("br").click();return true}
+  if(at==="dir"){$("bd").click();return true}
   if(at==="chk")return true;
   return false};
 setTimeout(fit,20);

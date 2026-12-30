@@ -697,7 +697,7 @@ fn describe(action: &str, args: &Value, client: &str) -> (Prompt, String) {
 
 /// " in the folder “x”" when a folder is given.
 fn in_folder(args: &Value) -> String {
-    let f = args["folder"].as_str().unwrap_or("").trim().trim_matches('/');
+    let f = args["folder"].as_str().unwrap_or("").trim(); // as given: "/" (the whole server) must show
     if f.is_empty() { String::new() } else { format!(" in the folder \u{201c}{}\u{201d}", plain(f)) }
 }
 

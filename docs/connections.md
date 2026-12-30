@@ -68,9 +68,24 @@ OneDrive …). The user wants all of them available in J-MOUNT, with the same sa
 - The window never writes a drive before its connection was tested (`conn_test` then `conn_create`).
 - A folder inside a server: remote `jm-<type><n>` is an `alias` onto `jm-<type><n>-base:<folder>`; SMB always has one
   (the share). Removing or cancelling deletes both, and the SFTP identity file.
+- The folder of an SFTP or FTP mount: a leading slash means from the top of the server (`/` is the whole server); without
+  it the path starts in the sign-in's home folder. The two are different places, so `sub_path` must never drop the
+  leading slash (until 2026-12-30 it did: `/workspace` was looked for inside the home folder, and `/` silently became
+  the home folder). SMB always starts at the share.
+- "Permission denied" while listing a folder is about the folder, not the sign-in; the two have their own sentence.
 - Unused `jm-<type><n>` sign-ins are cleaned at the next test of that type, never when the drive list is unreadable.
 - A service that does not report changes (`caps.poll` false) lists a folder again after 1 minute.
 - Errors reach the user as one of five sentences (`conn::friendly`); add real error texts there with a test.
+
+## Choosing the folder (2026-12-30)
+After the connection test the add window lists the server's folders and the user picks where the mount starts: "Home
+folder" or "Whole server" (SMB: the share), down by clicking a folder, up with "Up" or the path. "Change…" has the same
+list behind "Choose…" next to the folder field; it only fills the field, Save does the change. WebDAV has no list: its folder is part of the address.
+- `conn_folders` lists only a sign-in that passed its test and is no mount yet; `conn_test_saved` makes one from a
+  mount's saved password, and the page drops it with `wizard_cancel`.
+- Another folder than the tested one: the sign-in is tested again with it before `conn_create`, so a mount never starts
+  at a folder that was not opened once.
+- A typed folder that is wrong opens the list instead of failing. Any other error is never tried twice (servers lock out).
 
 ## Sign-ins at rest
 All sign-ins live in config/rclone.conf. With the Keychain safe on, the file is encrypted by rclone and the key is in

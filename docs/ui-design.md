@@ -123,7 +123,8 @@ menu button switches to that menu.
 - Mount settings: grouped rows like System Settings, switches, the cache row, a "More" group (Upload templates,
   Remove mount).
 - Remove mount: safety checks gate the button, then one question. No typing.
-- Add mount: name, sign in, choose a Google Drive and folder. Template editor: J-MOUNT shortcut only.
+- Add mount: name, sign in, choose a Google Drive and folder; a server: details, then its folders in a list to choose where the mount
+  starts (user 2026-12-30; the same list behind "Choose…" in Change connection). Template editor: J-MOUNT shortcut only.
 - Upload: one line says what is being uploaded; pick a template (name, where it goes, what it does with existing
   files); Preview or Upload. While running: progress and Cancel upload only. When done: the result and Close (plus
   Upload again after a problem or a cancel).

@@ -140,12 +140,14 @@ pub fn remote_params(kind: &str, p: &Value) -> Result<Value, String> {
     Ok(v)
 }
 
-/// "" or the path the mount's top points at (smb: the share first). Slashes at both ends are dropped, the inside is kept.
+/// "" or the path the mount's top points at (smb: the share first). Slashes at the end are dropped, the inside is kept.
+/// sftp and ftp: a leading slash is kept, it means "from the top of the server"; without it the path starts in the sign-in's home folder.
 pub fn sub_path(kind: &str, p: &Value, folder: &str) -> String {
+    let from_top = folder.trim().starts_with('/');
     let folder = folder.trim().trim_matches('/');
     match kind {
         "smb" => { let share = text(p, "share"); let share = share.trim_matches('/'); if folder.is_empty() { share.into() } else { format!("{share}/{folder}") } }
-        "sftp" | "ftp" => folder.into(),
+        "sftp" | "ftp" => if from_top { format!("/{folder}") } else { folder.into() },
         _ => String::new(),
     }
 }
@@ -228,6 +230,8 @@ pub fn friendly(err: &str) -> String {
     let e = err.to_lowercase();
     let has = |l: &[&str]| l.iter().any(|s| e.contains(s));
     if has(&["knownhosts", "host key"]) { "The server's identity has changed since it was added. Check with whoever runs it.".into() }
+    // the sign-in worked, listing the folder did not
+    else if has(&["error in listjson"]) && has(&["permission denied"]) { "This user name is not allowed to open that folder.".into() }
     else if has(&["unable to authenticate", "530 \"", ": 530 ", "530 login", "incorrect password", "login incorrect", "401 unauthorized", "logon failure", "permission denied", "no supported methods remain"]) { "Could not sign in: wrong user name or password".into() }
     // macOS blocks a first connection inside the local network until its "find devices on your local network" question is answered
     else if has(&["no route to host", "host is down"]) { "Could not reach the server. If macOS just asked about devices on your local network, allow it and connect again.".into() }
@@ -257,12 +261,18 @@ fn drop_unused(kind: &str) {
 }
 
 /// Make a throwaway sign-in from these details and list its top folders. Ok → (remote, number of folders); Err → one sentence, nothing left behind.
+const LIST_DIRS: [&str; 11] = ["--dirs-only", "--no-modtime", "--no-mimetype", "--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1"];
+fn list_dirs(at: &str) -> Result<Vec<String>, String> {
+    let out = rclone_cmd(&[&["lsjson", at], &LIST_DIRS[..]].concat()).map_err(|e| friendly(&e))?;
+    let mut names: Vec<String> = serde_json::from_str::<Vec<Value>>(&out).unwrap_or_default().iter().filter_map(|d| d["Name"].as_str().map(String::from)).collect();
+    names.sort_by_key(|n| (n.starts_with('.'), n.to_lowercase())); // hidden folders last
+    Ok(names)
+}
 fn probe(kind: &str, p: &Value, folder: &str, stored: &Value) -> Result<(String, usize), String> {
     let remote = make_remote(kind, p, folder, stored)?;
-    let listed = rclone_cmd(&["lsjson", &format!("{remote}:"), "--dirs-only", "--no-modtime", "--no-mimetype", "--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1"]);
-    match listed {
-        Ok(out) => Ok((remote, serde_json::from_str::<Vec<Value>>(&out).map(|a| a.len()).unwrap_or(0))),
-        Err(e) => { forget_remote(&remote); Err(friendly(&e)) }
+    match list_dirs(&format!("{remote}:")) {
+        Ok(names) => Ok((remote, names.len())),
+        Err(e) => { forget_remote(&remote); Err(e) }
     }
 }
 
@@ -274,6 +284,30 @@ pub async fn conn_test(kind: String, params: Value, folder: String) -> Result<Va
     let (remote, folders) = probe(&kind, &params, &folder, &json!({}))?;
     PASSED.lock().unwrap().push((remote.clone(), kind.clone(), target_key(&kind, &params, &folder)));
     Ok(json!({"remote": remote, "folders": folders}))
+}
+
+/// The same for a mount whose connection is being changed: secrets left empty are the saved ones. Only for looking at its folders
+/// (`conn_folders`); the page drops the sign-in with `wizard_cancel` and saves through `conn_update`.
+#[tauri::command(async)]
+pub fn conn_test_saved(id: String, params: Value, folder: String) -> Result<Value, String> {
+    let m = crate::find(&id).ok_or("Unknown mount")?;
+    let kind = provider(&m);
+    if kind == "drive" { return Err("A Google Drive mount has no server details.".into()); }
+    let (old, _) = layout(&config_dump()?, m["remote"].as_str().unwrap_or("")).ok_or("This mount's sign-in is missing.")?;
+    drop_unused(kind);
+    let (remote, folders) = probe(kind, &params, &folder, &old)?;
+    PASSED.lock().unwrap().push((remote.clone(), kind.to_string(), target_key(kind, &params, &folder)));
+    Ok(json!({"remote": remote, "folders": folders}))
+}
+
+/// The folders directly inside `folder` (same meaning as everywhere: a leading slash = from the top of the server) of a sign-in
+/// that passed its test and is no mount yet.
+#[tauri::command(async)]
+pub fn conn_folders(remote: String, params: Value, folder: String) -> Result<Vec<String>, String> {
+    let kind = PASSED.lock().unwrap().iter().find(|(r, _, _)| *r == remote).map(|(_, k, _)| k.clone()).ok_or("Check the connection first.")?;
+    let base = format!("{remote}-base");
+    let real = if config_dump()?[&base].is_object() { base } else { remote };
+    list_dirs(&format!("{real}:{}", sub_path(&kind, &params, &folder)))
 }
 
 /// What the service can do, asked of the (new) sign-in; the type's defaults when it does not answer.
@@ -443,7 +477,11 @@ mod tests {
     }
     #[test] fn sub_path_trims() {
         let smb = json!({"share": "s"});
-        assert_eq!(sub_path("sftp", &json!({}), "/a b/日本/"), "a b/日本");
+        // a leading slash is a place on the whole server, none is inside the sign-in's home folder: two different places
+        assert_eq!(sub_path("sftp", &json!({}), "/a b/日本/"), "/a b/日本");
+        assert_eq!(sub_path("sftp", &json!({}), "a b/日本/"), "a b/日本");
+        assert_eq!(sub_path("sftp", &json!({}), " / "), "/");
+        assert_eq!(sub_path("ftp", &json!({}), "//var//"), "/var");
         assert_eq!(sub_path("ftp", &json!({}), " "), "");
         assert_eq!(sub_path("smb", &smb, ""), "s");
         assert_eq!(sub_path("smb", &json!({"share": "/s/"}), "/x//y/"), "s/x//y");
@@ -451,8 +489,9 @@ mod tests {
     }
     #[test] fn target_key_same_place_same_key() {
         let a = json!({"host": "NAS.Local", "user": "bob"});
-        assert_eq!(target_key("sftp", &a, "/写真 A/"), target_key("sftp", &json!({"host": "nas.local", "port": "22", "user": "bob", "pass": "other"}), "写真 A"));
+        assert_eq!(target_key("sftp", &a, "写真 A/"), target_key("sftp", &json!({"host": "nas.local", "port": "22", "user": "bob", "pass": "other"}), "写真 A"));
         assert_ne!(target_key("sftp", &a, "a"), target_key("sftp", &a, "b"));
+        assert_ne!(target_key("sftp", &a, ""), target_key("sftp", &a, "/"), "home is not the whole server");
         assert_ne!(target_key("sftp", &a, ""), target_key("ftp", &a, ""));
         assert_eq!(target_key("sftp", &a, "a"), "sftp|nas.local|22|bob|a");
         assert_eq!(target_key("webdav", &json!({"url": "HTTPS://X/Dav/", "user": "u"}), ""), target_key("webdav", &json!({"url": "https://x/dav", "user": "u", "pass": "z"}), ""));
@@ -480,6 +519,8 @@ mod tests {
         assert_eq!(friendly("dial tcp: connect: network is unreachable"), reach);
         assert_eq!(friendly("NewFs: couldn't connect SSH: ssh: handshake failed: knownhosts: key mismatch"), "The server's identity has changed since it was added. Check with whoever runs it.");
         assert_eq!(friendly("NOTICE: Failed to lsjson with 2 errors: last error was: error in ListJSON: directory not found"), "That folder does not exist on the server.");
+        // OpenSSH's sftp-server, a folder this user may not read: signed in fine, so not the sign-in sentence
+        assert_eq!(friendly("NOTICE: Failed to lsjson with 2 errors: last error was: error in ListJSON: error listing \"\": permission denied"), "This user name is not allowed to open that folder.");
         assert_eq!(friendly("NOTICE: Failed to lsjson with 2 errors: last error was: something odd"), "Could not connect: something odd");
     }
     #[test] fn info_maps_back_to_the_form() {
@@ -592,6 +633,20 @@ mod tests {
             crate::wizard_cancel(again["remote"].as_str().unwrap().into());
             assert_eq!(left(), l0 + 1, "{kind}: only the mount's own remote remains");
             ids.push(id);
+            // "/" is the whole server
+            if kind != "webdav" {
+                let t = run(conn_test(kind.into(), params("test-pw-1"), "/".into())).expect("whole server");
+                assert_eq!(t["folders"], 2, "{kind}: the top of the server");
+                // browsing: from the top and from home, down one folder, and a folder that is not there
+                let r = t["remote"].as_str().unwrap().to_string();
+                std::fs::create_dir_all(top.join("other/in side/.hid")).unwrap(); std::fs::create_dir_all(top.join("other/in side/B")).unwrap();
+                let ls = |f: &str| conn_folders(r.clone(), params(""), f.into());
+                assert_eq!(ls("/").unwrap(), ["other", "写真 A"]); assert_eq!(ls("").unwrap(), ["other", "写真 A"]);
+                assert_eq!(ls("/other").unwrap(), ["in side"]); assert_eq!(ls("other/in side").unwrap(), ["B", ".hid"], "hidden folders last");
+                assert_eq!(ls("/nope").unwrap_err(), "That folder does not exist on the server.");
+                assert!(conn_folders("jm-nope1".into(), params(""), "/".into()).is_err(), "only a sign-in that passed its test");
+                forget_remote(t["remote"].as_str().unwrap());
+            }
             // 3) sftp: a folder inside the server, through a real mount
             if kind == "sftp" {
                 let t = run(conn_test("sftp".into(), params("test-pw-1"), "/写真 A/".into())).expect("folder test");
@@ -600,7 +655,8 @@ mod tests {
                 assert_eq!(hosts(), h0 + 2, "one known_hosts file per sftp remote");
                 let id = run(conn_create("In folder".into(), t["remote"].as_str().unwrap().into(), None)).expect("create folder drive");
                 let m = crate::find(&id).unwrap(); let dir = m["dir"].as_str().unwrap().to_string();
-                assert_eq!(m["targetKey"], format!("sftp|127.0.0.1|{port}|tester|写真 A"));
+                assert_eq!(m["targetKey"], format!("sftp|127.0.0.1|{port}|tester|/写真 A"));
+                assert_eq!(conn_info(id.clone()).unwrap()["folder"], "/写真 A", "the form shows the full path again");
                 let wait = |what: &str, f: &dyn Fn() -> bool| { for _ in 0..90 { if f() { return; } std::thread::sleep(Duration::from_secs(1)); } panic!("timed out: {what}"); };
                 crate::toggle_mount(id.clone(), true).unwrap();
                 wait("mount", &|| crate::is_mounted(&dir));
@@ -673,6 +729,12 @@ mod tests {
         assert_eq!((sign_in(), key()), (before.clone(), key0.clone()), "asking changes nothing");
         assert_eq!(conn_update(id.clone(), page(p2, ""), "写真 A".into(), Some(true)).unwrap(), json!({"moved": true}));
         assert_eq!(conn_info(id.clone()).unwrap()["params"]["port"], p2.to_string());
+        // looking at the folders with the saved password; the look leaves nothing behind
+        let look = conn_test_saved(id.clone(), page(p2, ""), "".into()).expect("saved password");
+        let lr = look["remote"].as_str().unwrap().to_string();
+        assert!(lr != r && conn_folders(lr.clone(), page(p2, ""), "/".into()).unwrap().contains(&"other".to_string()));
+        crate::wizard_cancel(lr.clone());
+        assert!(config_dump().unwrap()[&lr].is_null() && conn_folders(lr, page(p2, ""), "/".into()).is_err());
         assert_eq!(sign_in().1["pass"], before.1["pass"], "the kept password is the stored one, byte for byte");
         wait("mount on the other port", &|| crate::is_mounted(&dir)); assert_eq!(read("marker.txt"), "A");
         assert_eq!(conn_update(id.clone(), page(p1, ""), "写真 A".into(), Some(true)).unwrap(), json!({"moved": true}));

@@ -32,6 +32,10 @@ const R={
    if(p.host==="closed")throw "Could not reach the server. Check the address and port.";
    if(a.folder==="missing")throw "That folder does not exist on the server.";
    return {remote:"jm-"+a.kind+"1",folders:p.host==="empty"?0:p.host==="one"?1:14}},
+ conn_test_saved:async a=>{await new Promise(r=>setTimeout(r,600));if(a.folder==="missing")throw "That folder does not exist on the server.";return {remote:"jm-sftp9",folders:3}},
+ conn_folders:async a=>{await new Promise(r=>setTimeout(r,250));const f=a.folder.replace(/\/$/,"")||a.folder;
+   const D={"":["projects","backups","写真 A",".ssh"],"/":["etc","home","root","srv","var","workspace","a very long folder name that goes on and on and on and does not fit in the window at all"],"/var":["log","www"],"/workspace":["app","<b>x</b>"],"/etc":Array.from({length:60},(_,i)=>"conf"+i),projects:["website"]};
+   if(f==="/root")throw "This user name is not allowed to open that folder.";if(f==="missing")throw "That folder does not exist on the server.";return D[f]||[]},
  conn_info:a=>{const q=new URLSearchParams(location.search),k=q.get("__kind")||"sftp",P={host:"files.example.com",port:"2222",user:"bob",key_file:"",tls:false,url:"",vendor:"",share:"",domain:""},key=q.get("__key")==="1";
    if(key)P.key_file="/Users/x/.ssh/id_ed25519"; if(k==="ftp"){P.port="21";P.tls=true} if(k==="webdav"){P.url="https://cloud.example.com:2078/remote.php/dav";P.vendor="nextcloud";delete P.host} if(k==="smb"){P.port="445";P.share="Photos";P.domain="WORK"}
    return {kind:k,name:"Office server",folder:k==="webdav"?"":"写真 A",usesKey:key,hasPass:!q.get("__nopass"),params:P}},

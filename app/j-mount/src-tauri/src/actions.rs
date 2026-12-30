@@ -56,7 +56,7 @@ const KIND: Field = f("type", Ty::Str, true, "Server type: sftp, ftp, webdav or 
 const PARAMS: Field = f("params", Ty::Obj, true, "Connection details for the type: host, port, user, key_file (sftp), tls (ftp), url, vendor (webdav), share, domain (smb). No passwords here: they go in secrets");
 /// How an AI hands over a password. The default it is told to use: from a file or from the user (user decision 2026-12-14).
 const SECRETS: Field = f("secrets", Ty::Obj, false, "Passwords, by field: pass (all types), key_file_pass (sftp, the key file's password). Each is one of {\"from\":\"user\"} (J-MOUNT asks the user in its own window; you never see it; answer comes after job.wait), {\"from\":\"file\",\"path\":\"/abs/path\",\"delete\":true} (a file only you can read, mode 600, in /tmp or $TMPDIR; no other place is read) or {\"from\":\"value\",\"value\":\"…\"} (only when the user gave you the password for this; prefer user or file)");
-const FOLDER: Field = f("folder", Ty::Str, false, "Folder inside the server to use as the mount's top (default: the top)");
+const FOLDER: Field = f("folder", Ty::Str, false, "Folder inside the server to use as the mount's top (default: the top; sftp and ftp: default is the home folder, start with / for a path from the top of the server, \"/\" is the whole server)");
 
 static TABLE: &[Action] = &[
     // status and read
@@ -1062,7 +1062,8 @@ pub(crate) mod tests {
     #[test] fn drive_change_same_or_different_place() {
         let now = json!({"kind": "sftp", "folder": "photos/2026", "params": {"host": "nas.local", "port": "22", "user": "bob", "key_file": "", "share": "", "domain": ""}});
         let same = |p: Value, f: &str| !place_differs("sftp", Some(&now), &p, f);
-        assert!(same(json!({"host": "NAS.local", "user": "bob"}), "/photos/2026/"), "same place, other spelling");
+        assert!(same(json!({"host": "NAS.local", "user": "bob"}), "photos/2026/"), "same place, other spelling");
+        assert!(!same(json!({"host": "nas.local", "user": "bob"}), "/photos/2026"), "from the top of the server, not from home");
         assert!(same(json!({"host": "nas.local", "port": "22", "user": "bob", "tls": true}), "photos/2026"), "other harmless detail");
         assert!(!same(json!({"host": "other", "user": "bob"}), "photos/2026"));
         assert!(!same(json!({"host": "nas.local", "port": "2222", "user": "bob"}), "photos/2026"));

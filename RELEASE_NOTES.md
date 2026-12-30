@@ -1,3 +1,20 @@
+# v0.1.13: choose any folder on your server
+
+## New
+
+- **Pick the folder from a list.** After J-MOUNT connects to an SFTP, FTP or Windows share, it shows the folders there.
+  Go up and down, start from your home folder or from the whole server, and choose where the mount starts.
+- The same list is in Mount settings → Connection → Change…, behind "Choose…" next to the folder.
+
+## Fixed
+
+- **Folders outside your home folder work.** A path that starts with `/`, such as `/var/www`, is now taken from the top
+  of the server, and just `/` is the whole server (SFTP and FTP). Before, the first `/` was dropped, so the folder was
+  looked for inside your home folder and not found. An empty folder still means your home folder.
+- A folder your user name may not open now says so, instead of "wrong user name or password".
+
+To update: quit J-MOUNT (your mounts stay connected), replace the app with this one, start it.
+
 # v0.1.12: USB disks keep their own icon
 
 ## Fixed

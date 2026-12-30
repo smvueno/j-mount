@@ -57,10 +57,10 @@ bash scripts/tests/mounted.sh
 ## Looking at the windows without the app
 
 ```sh
-python3 app/j-mount/dev/preview.py 8765
+python3 app/j-mount/dev/preview.py 8766
 ```
 
-Then open `http://127.0.0.1:8765/index.html` (or `add.html`, `settings.html` and so on) in a browser.
+Then open `http://127.0.0.1:8766/index.html` (or `add.html`, `settings.html` and so on) in a browser.
 `dev/stub.js` stands in for the app and shows made-up data. Template screens need a debug build first
 (`cargo build` in `src-tauri`). Stop the server when you are done. The preview shows the page in Chrome; the app
 uses the web view of macOS, so check that a new CSS or JavaScript feature exists there.

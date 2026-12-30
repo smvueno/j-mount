@@ -2,7 +2,7 @@
 """Show the J-MOUNT pages in a normal browser, without the app.
 
 Serves ../ui and puts dev/stub.js (a stand-in for the app's backend, window.__TAURI__) into every .html page.
-    python3 app/j-mount/dev/preview.py [port]        then open http://localhost:8765/index.html
+    python3 app/j-mount/dev/preview.py [port]        then open http://localhost:8766/index.html
 Stand-in switches: ?__idle=1 (nothing moving), ?__many=40 (many drives). It records calls in window.__calls,
 page errors in window.__errs and the size a window asks for in window.__setSize.
 Templates, name parts and file information come from the real code: the debug build (cargo build in src-tauri) run with
@@ -13,7 +13,7 @@ import http.server, json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT, STUB = os.path.join(HERE, "..", "ui"), os.path.join(HERE, "stub.js")
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
 
 APP = os.path.join(HERE, "..", "src-tauri", "target", "debug", "j-mount")
 HOME = os.path.join(tempfile.gettempdir(), "jmount-preview")
